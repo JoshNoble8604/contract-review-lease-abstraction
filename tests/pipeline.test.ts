@@ -636,18 +636,20 @@ describe("a guessed currency follows the premises' country", () => {
 });
 
 describe("reading a contract again from its saved reading, without Merlin IDP", () => {
-  const source = load("DP-READ.source-step.js");
   const saved = load("DP-READ.saved-step.js");
   const plan = load("CON-P.plan-step.js");
   const attach = load("CON-P.attach-step.js");
   const check = load("CON-P.check-step.js");
   const tablesStep = load("CON-P.tables-step.js");
 
-  it("DP-READ uses a saved reading only for an https link", () => {
-    expect(source.step({ t: { data: { ocr_url: "https://files.test/ocr.json" } } }).source).toBe("saved");
-    expect(source.step({ t: { data: { ocr_url: "" } } }).source).toBe("fresh");
-    expect(source.step({ t: { data: {} } }).source).toBe("fresh");
-    expect(source.step({ t: { ocr_url: "http://plain.test/x" } }).source).toBe("fresh");
+  it("DP-READ uses a saved reading only for an https link (a condition step in the import file)", () => {
+    const kit = JSON.parse(readFileSync(join(__dirname, "..", "kit", "contracts.tray.json"), "utf8"));
+    const dp = kit.workflows.find((w: any) => w.title.includes("(DP-READ)"));
+    const c = dp.steps["boolean-condition-1"].properties.conditions.value[0].value;
+    expect([c.value1.value, c.comparison_type.value, c.value2.value]).toEqual(["$.steps.trigger.data.ocr_url", "starts with", "https://"]);
+    const shape = dp.steps_structure.find((n: any) => n.name === "boolean-condition-1").content;
+    expect(shape.true[0].name).toBe("http-client-1");
+    expect(shape.false[0].name).toBe("merlin-idp-1");
   });
 
   it("a saved reading is the object DP-READ returned, however the file store encoded it", () => {

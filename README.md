@@ -10,6 +10,21 @@ it was read from. Those words must be printed on the page, and they must print t
 date, the amount, or the text itself. A section with any value that fails, and every page that
 cannot be accounted for, waits for a person.
 
+Reviewers and approvers: start with `USER-GUIDE.md`.
+
+```mermaid
+flowchart LR
+  A[Reviewer uploads a lease PDF] --> B[OCR reads every page<br/>Merlin IDP]
+  B --> C[AI sorts the pages<br/>into lease sections]
+  C --> D[AI fills in each section<br/>from its own pages]
+  D --> E{Every value found<br/>on its page?}
+  E -- yes --> F[Ready to approve]
+  E -- no --> G[Needs review:<br/>a person checks it]
+  G --> F
+  F --> H[Approver signs off]
+  H --> I[Word abstract<br/>and Tango file]
+```
+
 ## What it abstracts
 
 The "In Document" fields of the Tango lease data points: the set the proof of concept's answer

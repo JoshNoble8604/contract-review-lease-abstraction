@@ -337,7 +337,7 @@
           }
         },
         "branch-1": {
-          "title": "Which action",
+          "title": "Which request is it?",
           "connector": {
             "name": "branch",
             "version": "1.3"
@@ -1118,7 +1118,7 @@
           }
         },
         "script-0": {
-          "title": "Read the job",
+          "title": "Check the contract job",
           "connector": {
             "name": "script",
             "version": "3.4"
@@ -1845,7 +1845,7 @@
           "properties": {}
         },
         "loop-3": {
-          "title": "Each table page",
+          "title": "For each page that holds a table",
           "connector": {
             "name": "loop",
             "version": "1.3"
@@ -2012,7 +2012,7 @@
           }
         },
         "storage-14": {
-          "title": "Keep the page's tables",
+          "title": "Store the page's tables",
           "connector": {
             "name": "storage",
             "version": "1.6"
@@ -2678,7 +2678,7 @@
           }
         },
         "http-client-1": {
-          "title": "Download part file 1",
+          "title": "Download the section's pages (file 1 of 3)",
           "connector": {
             "name": "http-client",
             "version": "5.8"
@@ -2931,7 +2931,7 @@
           "properties": {}
         },
         "http-client-2": {
-          "title": "Download part file 2",
+          "title": "Download the section's pages (file 2 of 3; repeats file 1 if not needed)",
           "connector": {
             "name": "http-client",
             "version": "5.8"
@@ -2965,7 +2965,7 @@
           }
         },
         "http-client-3": {
-          "title": "Download part file 3",
+          "title": "Download the section's pages (file 3 of 3; repeats file 1 if not needed)",
           "connector": {
             "name": "http-client",
             "version": "5.8"
@@ -3029,15 +3029,10 @@
           "content": {}
         },
         {
-          "name": "script-0",
-          "type": "normal",
-          "content": {}
-        },
-        {
-          "name": "branch-1",
+          "name": "boolean-condition-1",
           "type": "branch",
           "content": {
-            "branch1": [
+            "true": [
               {
                 "name": "http-client-1",
                 "type": "normal",
@@ -3054,7 +3049,7 @@
                 "content": {}
               }
             ],
-            "branch2": [
+            "false": [
               {
                 "name": "merlin-idp-1",
                 "type": "normal",
@@ -3081,7 +3076,7 @@
       ],
       "steps": {
         "callable-workflow-response-1": {
-          "title": "Return the evidence",
+          "title": "Return the pages read",
           "connector": {
             "name": "callable-workflow-response",
             "version": "1.0"
@@ -3100,7 +3095,7 @@
           }
         },
         "merlin-idp-1": {
-          "title": "Recognise the document",
+          "title": "Read the pages with Merlin IDP (OCR)",
           "connector": {
             "name": "merlin-idp",
             "version": "1.0"
@@ -3145,7 +3140,7 @@
           }
         },
         "script-1": {
-          "title": "Normalise to the engine contract",
+          "title": "Put the OCR result in the app's page format",
           "connector": {
             "name": "script",
             "version": "3.4"
@@ -3195,7 +3190,7 @@
           }
         },
         "script-2": {
-          "title": "Keep the signature regions the recogniser already found",
+          "title": "Note where signatures are on each page",
           "connector": {
             "name": "script",
             "version": "3.4"
@@ -3255,90 +3250,45 @@
           "error_handling": {},
           "properties": {}
         },
-        "script-0": {
-          "title": "Read the page again, or use the saved reading?",
+        "boolean-condition-1": {
+          "title": "Is there a saved reading of these pages?",
           "connector": {
-            "name": "script",
-            "version": "3.4"
+            "name": "boolean-condition",
+            "version": "2.3"
           },
-          "operation": "execute",
+          "operation": "boolean_condition",
           "output_schema": {},
-          "error_handling": {
-            "target": null,
-            "strategy": null
-          },
+          "error_handling": {},
           "properties": {
-            "variables": {
+            "conditions": {
               "type": "array",
               "value": [
                 {
                   "type": "object",
                   "value": {
-                    "name": {
-                      "type": "string",
-                      "value": "t"
-                    },
-                    "value": {
+                    "value1": {
                       "type": "jsonpath",
-                      "value": "$.steps.trigger"
+                      "value": "$.steps.trigger.data.ocr_url"
+                    },
+                    "comparison_type": {
+                      "type": "string",
+                      "value": "starts with"
+                    },
+                    "value2": {
+                      "type": "string",
+                      "value": "https://"
+                    },
+                    "is_case_sensitive": {
+                      "type": "boolean",
+                      "value": false
                     }
                   }
                 }
               ]
             },
-            "script": {
+            "strictness": {
               "type": "string",
-              "value": "/**\n * DP-READ script-0 \"Read the page again, or use the saved reading?\" - hand-written, pasted as-is.\n *\n * A caller that already has this file's reading (Merlin IDP's output, normalised, kept by the\n * review app after the first read) passes its link as ocr_url, and DP-READ returns it without\n * calling Merlin IDP: a contract read again after a prompt, field or check changes costs no OCR\n * pages. Anything but an https link means read the file.\n */\nexports.source = function (t) {\n  t = t || {};\n  var d = (t.data && typeof t.data === 'object') ? t.data : t;\n  return { source: /^https:\\/\\//i.test(String(d.ocr_url || '')) ? 'saved' : 'fresh' };\n};\n\nexports.step = function (input) { return exports.source(input.t); };\n"
-            }
-          }
-        },
-        "branch-1": {
-          "title": "Saved reading or Merlin IDP",
-          "connector": {
-            "name": "branch",
-            "version": "1.3"
-          },
-          "operation": "simple",
-          "output_schema": {},
-          "error_handling": {
-            "target": null,
-            "strategy": null
-          },
-          "properties": {
-            "value": {
-              "type": "jsonpath",
-              "value": "$.steps.script-0.result.source"
-            },
-            "branches": {
-              "type": "array",
-              "value": [
-                {
-                  "type": "object",
-                  "value": {
-                    "value": {
-                      "type": "string",
-                      "value": "saved"
-                    },
-                    "label": {
-                      "type": "string",
-                      "value": "Use the saved reading"
-                    }
-                  }
-                },
-                {
-                  "type": "object",
-                  "value": {
-                    "value": {
-                      "type": "string",
-                      "value": "fresh"
-                    },
-                    "label": {
-                      "type": "string",
-                      "value": "Read with Merlin IDP"
-                    }
-                  }
-                }
-              ]
+              "value": "All"
             }
           }
         },

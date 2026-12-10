@@ -15,5 +15,4 @@ CON-EXTRACT	merlin-generation-1	instructions	CON-EXTRACT.prompt.txt
 CON-API	script-1	script	CON-API.read-step.js
 DP-READ	script-1	script	DP-READ.normalise-step.js
 DP-READ	script-2	script	DP-READ.signatures-step.js
-DP-READ	script-0	script	DP-READ.source-step.js
 DP-READ	script-3	script	DP-READ.saved-step.js
