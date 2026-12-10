@@ -7,6 +7,7 @@ import Metrics from "./Metrics";
 import type { CheckSummary } from "@project/lib/checks";
 import type { Job } from "@project/lib/jobs";
 import { BUCKETS, bucketOf, whyLine, type Bucket } from "@project/lib/abstract";
+import { BarChart3, Inbox, ListChecks, Moon, PanelLeft, RefreshCw, ShieldCheck, Sun, Upload, UserRound } from "lucide-react";
 
 // Contract Review. The queue leads with the contracts that
 // need a person and why; everything the pipeline settled on its own is one click away but quiet.
@@ -37,7 +38,7 @@ function elapsed(iso: string): string {
 const idFromHash = () => (location.hash.match(/^#case\/([\w-]+)$/) ?? [])[1] ?? null;
 
 export default function App() {
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "light");
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "dark");
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
@@ -59,7 +60,18 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [page, setPage] = useState<Page>("queue");
   const showAdmin = page === "policy";
-  const toggle = (p: Exclude<Page, "queue">) => { open(null); setPage((x) => (x === p ? "queue" : p)); };
+  // The sidebar: open on a wide screen, remembered; on a narrow one it slides over the page.
+  const narrow = () => window.matchMedia("(max-width: 900px)").matches;
+  const [navOpen, setNavOpen] = useState(() => {
+    if (narrow()) return false;
+    try { return localStorage.getItem("contracts_nav") !== "closed"; } catch { return true; }
+  });
+  function toggleNav() {
+    const next = !navOpen;
+    setNavOpen(next);
+    if (!narrow()) { try { localStorage.setItem("contracts_nav", next ? "open" : "closed"); } catch { /* storage blocked */ } }
+  }
+  const go = (p: Page) => { open(null); setPage(p); if (narrow()) setNavOpen(false); };
   const [checks, setChecks] = useState<Map<string, CheckSummary>>(new Map());
   const loadChecks = useCallback(() => getJson<{ checks: CheckSummary[] }>("/checks").then((r) => setChecks(new Map(r.checks.map((c) => [c.job_id, c])))).catch(() => {}), []);
   const [fieldsView, setFieldsView] = useState<FieldsView | null>(null);
@@ -164,28 +176,53 @@ export default function App() {
   const leases = done.filter((j) => j.doc_type === "Lease").length;
 
   return (
-    <div className="shell">
-      <header className="top">
-        <div className="brand">
+    <div className={`app${navOpen ? "" : " nav-collapsed"}`}>
+      <aside className="sidebar" aria-label="Pages">
+        <button className="side-brand" onClick={() => go("queue")} title="Contract review">
           <span className="mark">CR</span>
-          <div>
-            <strong>Contract Review</strong>
-            <small>Lease abstraction · checked against the page</small>
+          <span className="side-text"><strong>Contract review</strong><span className="eyebrow">Lease abstraction</span></span>
+        </button>
+        <nav className="side-group" aria-label="Contracts">
+          <span className="side-label eyebrow">Contracts</span>
+          <SideItem icon={<Inbox />} label="Queue" active={page === "queue"} onClick={() => go("queue")} badge={counts.needs_review || undefined}
+            badgeTitle={`${counts.needs_review} need checking`} />
+          <SideItem icon={<BarChart3 />} label="Metrics" active={page === "metrics"} onClick={() => go("metrics")} />
+        </nav>
+        <nav className="side-group" aria-label="Settings">
+          <span className="side-label eyebrow">Settings</span>
+          <SideItem icon={<ListChecks />} label="Fields" active={page === "fields"} onClick={() => go("fields")} />
+          <SideItem icon={<ShieldCheck />} label="Approval policy" active={showAdmin} onClick={() => go("policy")} />
+        </nav>
+        {me && (
+          <div className="side-foot">
+            <button className="side-you" onClick={() => go("policy")}
+              title={`Signed in as ${me.user_id || "unknown"}. Roles are set on the Approval policy page by an admin.`}>
+              <span className="side-avatar"><UserRound /></span>
+              <span className="side-text">
+                <span>You</span>
+                <span className="eyebrow">{me.role ? ROLE_NAME[me.role] ?? me.role : "No role"}{me.settings_admin && me.role !== "admin" ? " · Settings admin" : ""}</span>
+              </span>
+            </button>
           </div>
-        </div>
+        )}
+      </aside>
+      <div className="nav-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />
+      <div className="main-col">
+      <header className="topbar">
+        <button className="icon-btn" onClick={toggleNav} aria-label={navOpen ? "Hide the sidebar" : "Show the sidebar"} aria-expanded={navOpen}><PanelLeft /></button>
+        <span className="rule hide-sm" />
+        <span className="eyebrow hide-sm">Read <span className="slash">/</span> Checked <span className="slash">/</span> Approved</span>
         <div className="top-actions">
-          {me?.can.review !== false && <button className="primary" disabled={!!upload} onClick={() => fileInput.current?.click()}>Upload a contract</button>}
+          {me?.can.review !== false && <button className="primary" disabled={!!upload} onClick={() => fileInput.current?.click()}><Upload size={15} />Upload a contract</button>}
           <input ref={fileInput} type="file" accept="application/pdf" hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void send(f); }} />
-          <button className={page === "metrics" ? "primary" : "ghost"} onClick={() => toggle("metrics")}>{page === "metrics" ? "Queue" : "Metrics"}</button>
-          <button className={page === "fields" ? "primary" : "ghost"} onClick={() => toggle("fields")}>{page === "fields" ? "Queue" : "Fields"}</button>
-          <button className={showAdmin ? "primary" : "ghost"} onClick={() => toggle("policy")}>{showAdmin ? "Queue" : "Approval policy"}</button>
-          <button className="ghost" onClick={() => { void load(); void loadChecks(); }} disabled={loading}>{loading ? "Loading…" : "Refresh"}</button>
-          <button className="ghost theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Light mode" : "Dark mode"}</button>
+          <button className="icon-btn" onClick={() => { void load(); void loadChecks(); }} disabled={loading} aria-label="Refresh" title={loading ? "Loading…" : "Refresh"}><RefreshCw /></button>
+          <button className="icon-btn" onClick={toggleTheme} aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>{theme === "dark" ? <Sun /> : <Moon />}</button>
         </div>
       </header>
+      <div className="content">
 
-      {dragging && <div className="dropping">Drop the PDF to upload it for review</div>}
+      {dragging && <div className="drop-overlay" aria-hidden="true"><div>Drop the PDF to upload it for review</div></div>}
       {upload && (
         <div className="banner info" role="status">
           <span className="spinner" aria-hidden="true" />Uploading {upload.name}: {upload.done} of {upload.total} piece{upload.total === 1 ? "" : "s"}
@@ -208,12 +245,12 @@ export default function App() {
       {me && !me.policy_ok && !showAdmin && (
         <div className="banner error" role="alert">
           The app is locked: the approval policy failed its check ({me.policy_problem}).{" "}
-          <button className="link" onClick={() => { open(null); setPage("policy"); }}>Open the approval policy</button>
+          <button className="link" onClick={() => { open(null); go("policy"); }}>Open the approval policy</button>
         </div>
       )}
       {me && me.policy_ok && !me.can.view && !showAdmin && (
         <div className="banner info" role="status">
-          You are not on this app's list of people. <button className="link" onClick={() => setPage("policy")}>Open the approval policy</button> to copy your user id and send it to an admin.
+          You are not on this app's list of people. <button className="link" onClick={() => go("policy")}>Open the approval policy</button> to copy your user id and send it to an admin.
         </div>
       )}
 
@@ -223,7 +260,7 @@ export default function App() {
       {fieldsView && !fieldsView.ok && page !== "fields" && (
         <div className="banner error" role="alert">
           Every new contract is held for review: the field settings failed their check ({fieldsView.problem}){" "}
-          <button className="link" onClick={() => { open(null); setPage("fields"); }}>Open the fields</button>
+          <button className="link" onClick={() => { open(null); go("fields"); }}>Open the fields</button>
         </div>
       )}
 
@@ -247,6 +284,11 @@ export default function App() {
           }} />
       ) : (
         <main>
+          <div className="page-head">
+            <span className="eyebrow">Contracts</span>
+            <h1>Queue</h1>
+            <p>What needs a person comes first, with the reason. Every lease the pipeline settled on its own is under Approved and Everything.</p>
+          </div>
           <section className="tiles" aria-label="Summary">
             <Tile value={counts.needs_review ?? 0} label="Contracts need checking" tone={counts.needs_review ? "amber" : undefined} onClick={() => setTab("needs_review")} />
             <Tile value={counts.ready ?? 0} label="Ready to approve" onClick={() => setTab("ready")} />
@@ -257,18 +299,13 @@ export default function App() {
           </section>
 
           <div className="toolbar">
-            <nav className="tabs" aria-label="Queue">
-              {BUCKETS.map((t) => (
-                <button key={t.key} className={tab === t.key ? "active" : ""} onClick={() => setTab(t.key)}>
-                  {t.label} <span className="count">{counts[t.key] ?? 0}</span>
-                </button>
-              ))}
-              <button className={tab === "to_check" ? "active" : ""} onClick={() => setTab("to_check")}
-                title="Finished reads nobody has compared with the page yet: check them to measure accuracy (Metrics)">
-                To check <span className="count">{done.filter((j) => !checks.has(j.id)).length}</span>
-              </button>
-            </nav>
-            <input className="search" placeholder="Search by file name" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="filter-line">
+              <select className="view-pick" aria-label="Which contracts" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
+                {BUCKETS.map((t) => <option key={t.key} value={t.key}>{t.label} ({counts[t.key] ?? 0})</option>)}
+                <option value="to_check">To check ({done.filter((j) => !checks.has(j.id)).length})</option>
+              </select>
+              <input className="search" placeholder="Search by file name" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
           </div>
 
           {rows.length === 0 ? (
@@ -307,7 +344,22 @@ export default function App() {
           )}
         </main>
       )}
+      </div>
+      </div>
     </div>
+  );
+}
+
+const ROLE_NAME: Record<string, string> = { admin: "Admin", approver: "Approver", reviewer: "Reviewer", viewer: "Viewer" };
+
+function SideItem({ icon, label, active, onClick, badge, badgeTitle }: {
+  icon: React.ReactNode; label: string; active: boolean; onClick: () => void; badge?: number; badgeTitle?: string;
+}) {
+  return (
+    <button className={`side-item${active ? " active" : ""}`} onClick={onClick} aria-current={active ? "page" : undefined} title={label}>
+      {icon}<span className="side-text">{label}</span>
+      {badge ? <span className="side-badge" title={badgeTitle}>{badge}</span> : null}
+    </button>
   );
 }
 

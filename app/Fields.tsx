@@ -109,7 +109,6 @@ export default function Fields({ onBack, onChanged }: { onBack: () => void; onCh
   return (
     <main className="metrics policy fields-page">
       <div className="metrics-head">
-        <button className="link" onClick={onBack}>← Back to the queue</button>
         <h1>Fields</h1>
         {view && (
           <p className="muted small">

@@ -42,7 +42,6 @@ export default function Metrics({ jobs, checks, onBack }: { jobs: Job[]; checks:
   return (
     <main className="metrics">
       <div className="metrics-head">
-        <button className="link" onClick={onBack}>← Back to the queue</button>
         <h1>How the pipeline is doing</h1>
         <nav className="tabs" aria-label="Period">
           {([["30", "Last 30 days"], ["90", "Last 90 days"], ["all", "Everything"]] as Array<[Window, string]>).map(([k, l]) => (

@@ -133,7 +133,6 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
   return (
     <main className="policy">
       <div className="policy-head">
-        <button className="link" onClick={onBack}>← Back to the queue</button>
         <div className="policy-title">
           <h1>Approval policy</h1>
           {view && <span className={`chip ${view.you.role || "none"}`}>You: {roleName(view.you.role)}{view.you.settings_admin ? " · settings admin" : ""}</span>}
