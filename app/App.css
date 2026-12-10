@@ -434,7 +434,7 @@ button.primary.danger { background: var(--red); border-color: var(--red); color:
 .schema h3 { margin: 6px 0 0; font-size: 14px; }
 .schema ul.plain { list-style: none; margin: 6px 0 0; padding: 0; }
 
-/* Fields page (as the invoice app's) */
+/* Fields page */
 .policy .add-person, .policy .save-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .policy .panel.wide { grid-column: 1 / -1; }
 .policy .history li { grid-template-columns: minmax(0, 1fr) 260px; }
