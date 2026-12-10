@@ -463,3 +463,44 @@ button.primary.danger { background: var(--red); border-color: var(--red); color:
 
 /* Links inside text, such as the Helix console link on the Approval policy page. */
 .content a { color: var(--link); }
+
+/* "?" help buttons and their modal. */
+.help-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; margin-left: 4px; vertical-align: middle;
+  border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.help-btn:hover { color: var(--ink); background: var(--accent-soft); }
+.help-btn svg { width: 16px; height: 16px; }
+h1 .help-btn { width: 26px; height: 26px; }
+h1 .help-btn svg { width: 18px; height: 18px; }
+.help-modal { width: min(520px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--ink); font-family: var(--font-sans); font-size: 14px; letter-spacing: 0; font-weight: 400; text-transform: none; }
+.help-modal::backdrop { background: #0009; }
+.help-inner { padding: 18px 22px 22px; }
+.help-head { display: flex; align-items: center; justify-content: space-between; }
+.help-inner h2 { margin: 4px 0 10px; font-size: 20px; }
+.help-body { line-height: 1.55; }
+.help-body p { margin: 0 0 10px; }
+.help-body ul { margin: 0 0 10px; padding-left: 18px; display: grid; gap: 6px; }
+.help-body p:last-child, .help-body ul:last-child { margin-bottom: 0; }
+.inflight-head { display: inline-flex; align-items: center; }
+
+/* Guided tour: a spotlight on each part of the screen and a card explaining it. */
+.tour-layer { position: fixed; inset: 0; z-index: 300; }
+.tour-dim { position: absolute; inset: 0; background: #000a; }
+.tour-spotlight { position: fixed; border-radius: 8px; box-shadow: 0 0 0 9999px #000a; outline: 2px solid var(--helix-green);
+  transition: top .2s ease, left .2s ease, width .2s ease, height .2s ease; pointer-events: none; }
+.tour-card { position: fixed; width: min(396px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 18px 20px; outline: none; }
+.tour-card.centered { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.tour-card h3 { font-size: 20px; line-height: 1.25; margin: 4px 0 8px; }
+.tour-body { font-size: 14px; line-height: 1.55; margin: 0 0 14px; }
+.tour-optout { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tour-optout input { width: 16px; height: 16px; margin: 0; accent-color: var(--helix-green); flex: none; }
+.tour-dots { display: flex; gap: 6px; margin-bottom: 14px; }
+.tour-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.tour-dots span.on { background: var(--helix-green); } .tour-dots span.done { background: var(--helix-green); opacity: .38; }
+.tour-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tour-nav { display: flex; gap: 8px; align-items: center; }
+.tour-skip { border: 0; background: transparent; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0; cursor: pointer; }
+.tour-skip:hover { color: var(--ink); text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .tour-spotlight { transition: none; } }
+

@@ -74,7 +74,8 @@ Rules worth knowing when reading results:
 
 - **The queue** leads with contracts that need a person and why. Reviewers correct, confirm and
   save; an approver approves once nothing is open; then download the Word abstract or Tango CSV.
-- **Alerts** show as a banner in the app and are logged once each as errors: a contract that
+- **Alerts** are logged once each as errors (the app shows no banners; failed and stalled
+  contracts are counted in the Failed or stalled figure): a contract that
   failed (for 7 days, or until decided or read again), one that stalled, and Merlin IDP pages at
   80% and 100% of `merlinMonthlyPages`. Read them with `helix logs --errors --since 1d`.
 - **Retention**: Approval policy can delete decided contracts after a number of days (checked

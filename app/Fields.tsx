@@ -1,3 +1,4 @@
+import Help from "./Help";
 import { useEffect, useState } from "react";
 import { getJson, postJson } from "./api";
 import type { BuiltinOverride, BuiltinRow, CustomFieldDef, CustomSectionDef, FieldSettings, FieldType } from "@project/lib/schema";
@@ -109,7 +110,14 @@ export default function Fields({ onBack, onChanged }: { onBack: () => void; onCh
   return (
     <main className="metrics policy fields-page">
       <div className="metrics-head">
-        <h1>Fields</h1>
+        <h1>Fields <Help title="Fields">
+          <p>The sections and fields read from every contract.</p>
+          <ul>
+            <li><strong>Built-in fields</strong> can be renamed, given a guide (a hint the read follows, such as where the value is usually found), or hidden. Fields the checks depend on cannot be hidden.</li>
+            <li><strong>Your fields</strong> and <strong>Your sections</strong> add what your leases need beyond the built-in ones. A required field that is not found in a lease holds it for review.</li>
+          </ul>
+          <p>Changes apply to contracts read after you save. Every version is kept with who saved it and why.</p>
+        </Help></h1>
         {view && (
           <p className="muted small">
             {view.source === "none" ? "No changes saved yet: every field is as built."

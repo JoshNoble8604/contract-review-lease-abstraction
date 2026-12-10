@@ -1,3 +1,4 @@
+import Help from "./Help";
 import type { Me } from "./App";
 import { correctors } from "@project/lib/policy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -301,6 +302,11 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
           <div className="pdf-bar">
             <span className="muted small">{job.file_name} · {review.page_count} pages</span>
             <label className="small toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show where every value was read</label>
+            <Help title="Reading the page against the abstract">
+              <p>Each value in the abstract is outlined on the page it was read from. Click a value on the right to jump to it on the page.</p>
+              <p>To correct a value, select its field, then click the words on the page or drag a box around them. The value is replaced with what is printed there.</p>
+              <p>Outline colours: amber is a value worked out rather than printed, red failed a check, green was corrected or confirmed by a person.</p>
+            </Help>
           </div>
           {!locked && (
             <p className={`draw-hint small ${active ? "on" : ""}`}>

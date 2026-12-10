@@ -1,3 +1,4 @@
+import Help from "./Help";
 import { useEffect, useMemo, useState } from "react";
 import { getJson, postJson } from "./api";
 import type { Job } from "@project/lib/jobs";
@@ -134,7 +135,15 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
     <main className="policy">
       <div className="policy-head">
         <div className="policy-title">
-          <h1>Approval policy</h1>
+          <h1>Approval policy <Help title="Approval policy">
+            <p>Who may use the app and what each person may do.</p>
+            <ul>
+              <li><strong>Reviewer</strong>: opens contracts, uploads, corrects and saves the abstract, and reads a file again.</li>
+              <li><strong>Approver</strong>: everything a reviewer does, and approves, rejects or reopens.</li>
+              <li><strong>Admin</strong>: everything, and deletes contracts and changes these settings.</li>
+            </ul>
+            <p>Every change is saved as a new version with who made it and why. The audit log at the bottom records every decision and settings change.</p>
+          </Help></h1>
           {view && <span className={`chip ${view.you.role || "none"}`}>You: {roleName(view.you.role)}{view.you.settings_admin ? " · settings admin" : ""}</span>}
         </div>
         {view && (

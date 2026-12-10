@@ -7,7 +7,9 @@ import Metrics from "./Metrics";
 import type { CheckSummary } from "@project/lib/checks";
 import type { Job } from "@project/lib/jobs";
 import { BUCKETS, bucketOf, whyLine, type Bucket } from "@project/lib/abstract";
-import { BarChart3, Inbox, ListChecks, Moon, PanelLeft, RefreshCw, ShieldCheck, Sun, Upload, UserRound } from "lucide-react";
+import Help from "./Help";
+import Tour, { markShownThisVisit, setTourOff, shownThisVisit, tourOff } from "./Tour";
+import { BarChart3, Compass, Inbox, ListChecks, Moon, PanelLeft, RefreshCw, ShieldCheck, Sun, Upload, UserRound } from "lucide-react";
 
 // Contract Review. The queue leads with the contracts that
 // need a person and why; everything the pipeline settled on its own is one click away but quiet.
@@ -72,12 +74,13 @@ export default function App() {
     if (!narrow()) { try { localStorage.setItem("contracts_nav", next ? "open" : "closed"); } catch { /* storage blocked */ } }
   }
   const go = (p: Page) => { open(null); setPage(p); if (narrow()) setNavOpen(false); };
+  // The guided tour: once per visit on the queue, once the contracts are in (it points at a row).
+  const [tour, setTour] = useState(false);
+  const closeTour = (off: boolean) => { markShownThisVisit(); setTourOff(off); setTour(false); };
+  const openTour = () => { go("queue"); setMenu(null); window.setTimeout(() => setTour(true), 150); };
   const [checks, setChecks] = useState<Map<string, CheckSummary>>(new Map());
   const loadChecks = useCallback(() => getJson<{ checks: CheckSummary[] }>("/checks").then((r) => setChecks(new Map(r.checks.map((c) => [c.job_id, c])))).catch(() => {}), []);
   const [fieldsView, setFieldsView] = useState<FieldsView | null>(null);
-  type Alert = { id: string; level: "error" | "warn"; text: string; job?: string };
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [hidden, setHidden] = useState<string[]>([]);
   const loadMe = useCallback(() => getJson<Me>("/me").then(setMe).catch(() => {}), []);
   useEffect(() => { void loadMe(); }, [loadMe]);
 
@@ -103,11 +106,6 @@ export default function App() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (me?.can.view) { void loadChecks(); void loadFields().then((r) => r.view && setFieldsView(r.view)); } }, [me, loadChecks]);
-  // Failed or stalled contracts and the Merlin IDP allowance, re-checked with each list refresh.
-  useEffect(() => {
-    if (me && !me.can.view) return;
-    getJson<{ alerts: Alert[] }>("/alerts").then((r) => setAlerts(r.alerts)).catch(() => {});
-  }, [jobs, me]);
   // While anything is being read, the list refreshes itself from the app's own records; the
   // scheduled collector brings results in from Tray, so a refresh costs no Tray run.
   useEffect(() => {
@@ -174,6 +172,10 @@ export default function App() {
   const done = all.filter((j) => j.status === "ready");
   const pagesRead = done.reduce((n, j) => n + j.page_count, 0);
   const leases = done.filter((j) => j.doc_type === "Lease").length;
+  // Opens by itself once per visit, on the queue with contracts listed, unless turned off.
+  useEffect(() => {
+    if (me?.can.view && jobs && page === "queue" && !openId && rows.length > 0 && !tourOff() && !shownThisVisit()) setTour(true);
+  }, [me, jobs, page, openId, rows.length]);
 
   return (
     <div className={`app${navOpen ? "" : " nav-collapsed"}`}>
@@ -182,19 +184,21 @@ export default function App() {
           <span className="mark">CR</span>
           <span className="side-text"><strong>Contract review</strong><span className="eyebrow">Lease abstraction</span></span>
         </button>
+        <div data-tour="nav">
         <nav className="side-group" aria-label="Contracts">
           <span className="side-label eyebrow">Contracts</span>
           <SideItem icon={<Inbox />} label="Queue" active={page === "queue"} onClick={() => go("queue")} badge={counts.needs_review || undefined}
             badgeTitle={`${counts.needs_review} need checking`} />
           <SideItem icon={<BarChart3 />} label="Metrics" active={page === "metrics"} onClick={() => go("metrics")} />
         </nav>
-        <nav className="side-group" aria-label="Settings">
+        <nav className="side-group" aria-label="Settings" data-tour="nav-settings">
           <span className="side-label eyebrow">Settings</span>
           <SideItem icon={<ListChecks />} label="Fields" active={page === "fields"} onClick={() => go("fields")} />
           <SideItem icon={<ShieldCheck />} label="Approval policy" active={showAdmin} onClick={() => go("policy")} />
         </nav>
+        </div>
         {me && (
-          <div className="side-foot">
+          <div className="side-foot" data-tour="account">
             <button className="side-you" onClick={() => go("policy")}
               title={`Signed in as ${me.user_id || "unknown"}. Roles are set on the Approval policy page by an admin.`}>
               <span className="side-avatar"><UserRound /></span>
@@ -213,9 +217,10 @@ export default function App() {
         <span className="rule hide-sm" />
         <span className="eyebrow hide-sm">Read <span className="slash">/</span> Checked <span className="slash">/</span> Approved</span>
         <div className="top-actions">
-          {me?.can.review !== false && <button className="primary" disabled={!!upload} onClick={() => fileInput.current?.click()}><Upload size={15} />Upload a contract</button>}
+          {me?.can.review !== false && <button className="primary" data-tour="upload" disabled={!!upload} onClick={() => fileInput.current?.click()}><Upload size={15} />Upload a contract</button>}
           <input ref={fileInput} type="file" accept="application/pdf" hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void send(f); }} />
+          <button className="ghost" data-tour="tour-button" onClick={openTour} title="A short walkthrough of this screen"><Compass size={15} />Tour</button>
           <button className="icon-btn" onClick={() => { void load(); void loadChecks(); }} disabled={loading} aria-label="Refresh" title={loading ? "Loading…" : "Refresh"}><RefreshCw /></button>
           <button className="icon-btn" onClick={toggleTheme} aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}>{theme === "dark" ? <Sun /> : <Moon />}</button>
         </div>
@@ -230,16 +235,6 @@ export default function App() {
         </div>
       )}
       {notice && <div className="banner info" role="status">{notice}</div>}
-      {alerts.filter((a) => !hidden.includes(a.id)).slice(0, 3).map((a) => (
-        <div key={a.id} className={`banner ${a.level === "error" ? "error" : "warn"}`} role="alert">
-          {a.text}{" "}
-          {a.job && <button className="link" onClick={() => open(a.job!)}>Open it</button>}{" "}
-          <button className="link" onClick={() => setHidden((h) => [...h, a.id])}>Hide</button>
-        </div>
-      ))}
-      {alerts.filter((a) => !hidden.includes(a.id)).length > 3 && (
-        <div className="banner warn" role="status">{alerts.filter((a) => !hidden.includes(a.id)).length - 3} more alerts: see the "Failed or stalled" tile.</div>
-      )}
       {error && !(me && !me.can.view) && <div className="banner error" role="alert">{error}</div>}
 
       {me && !me.policy_ok && !showAdmin && (
@@ -286,10 +281,18 @@ export default function App() {
         <main>
           <div className="page-head">
             <span className="eyebrow">Contracts</span>
-            <h1>Queue</h1>
+            <h1>Queue <Help title="How the queue works" tour="help">
+              <p>Every PDF uploaded here is read page by page and sorted into the lease's sections: parties, premises, term, rent, renewal options and the rest. Each value read is checked against the page it came from. Then the contract is either:</p>
+              <ul>
+                <li><strong>ready to approve</strong>: every section passed its checks; or</li>
+                <li><strong>held for a person</strong>, with the reason in the Why column: a section whose values did not pass, or a page that may hold terms no section read.</li>
+              </ul>
+              <p>Open a contract to see the page beside the abstract. Correct anything that was misread, mark the flagged pages looked at, then approve or reject.</p>
+              <p>Who may review, approve and change the settings is set on the Approval policy page.</p>
+            </Help></h1>
             <p>What needs a person comes first, with the reason. Every lease the pipeline settled on its own is under Approved and Everything.</p>
           </div>
-          <section className="tiles" aria-label="Summary">
+          <section className="tiles" aria-label="Summary" data-tour="tiles">
             <Tile value={counts.needs_review ?? 0} label="Contracts need checking" tone={counts.needs_review ? "amber" : undefined} onClick={() => setTab("needs_review")} />
             <Tile value={counts.ready ?? 0} label="Ready to approve" onClick={() => setTab("ready")} />
             <Tile value={counts.processing ?? 0} label="Being read now" spin={!!counts.processing} onClick={() => setTab("processing")} />
@@ -299,12 +302,23 @@ export default function App() {
           </section>
 
           <div className="toolbar">
-            <div className="filter-line">
+            <div className="filter-line" data-tour="filters">
               <select className="view-pick" aria-label="Which contracts" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
                 {BUCKETS.map((t) => <option key={t.key} value={t.key}>{t.label} ({counts[t.key] ?? 0})</option>)}
                 <option value="to_check">To check ({done.filter((j) => !checks.has(j.id)).length})</option>
               </select>
               <input className="search" placeholder="Search by file name" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Help title="The views">
+                <ul className="help-defs">
+                  <li><strong>Needs review</strong>: a section to check against the page, or a page that may hold terms the abstract is missing.</li>
+                  <li><strong>Ready to approve</strong>: every section passed its checks or was checked by a person. An approver approves.</li>
+                  <li><strong>In progress</strong>: being read now. A long lease takes a few minutes.</li>
+                  <li><strong>Approved</strong> and <strong>Rejected</strong>: decided by a person, with the reason.</li>
+                  <li><strong>Failed</strong>: the read stopped or stalled. Read it again from the ⋯ menu.</li>
+                  <li><strong>Everything</strong>: every contract on file.</li>
+                  <li><strong>To check</strong>: finished reads nobody has compared with the page yet. Checking a read is how the metrics know how accurate the reading is.</li>
+                </ul>
+              </Help>
             </div>
           </div>
 
@@ -317,11 +331,11 @@ export default function App() {
               <table className="queue">
                 <thead><tr><th>Contract</th><th className="num">Pages</th><th>Document</th><th>Why</th><th>Received</th><th aria-label="Actions" /></tr></thead>
                 <tbody>
-                  {rows.map((j) => {
+                  {rows.map((j, n) => {
                     const why = whyLine(j as any);
                     const can = j.status !== "processing";
                     return (
-                      <tr key={j.id} onClick={() => can && open(j.id)} tabIndex={0}
+                      <tr key={j.id} onClick={() => can && open(j.id)} tabIndex={0} data-tour={n === 0 ? "queue-row" : undefined}
                         onContextMenu={(e) => { e.preventDefault(); setMenu({ job: j, x: e.clientX, y: e.clientY }); }}
                         onKeyDown={(e) => { if (e.key === "Enter" && can) open(j.id); }}>
                         <td><strong>{j.file_name}</strong></td>
@@ -332,7 +346,7 @@ export default function App() {
                           : <span className={`why ${why.tone}`}>{why.text}</span>}</td>
                         <td className="muted">{when(j.created_at)}</td>
                         <td className="row-menu-cell">
-                          <button type="button" className="row-menu-btn" aria-label={`Actions for ${j.file_name}`} title="Actions"
+                          <button type="button" className="row-menu-btn" data-tour={n === 0 ? "row-menu" : undefined} aria-label={`Actions for ${j.file_name}`} title="Actions"
                             onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ job: j, x: r.right, y: r.bottom }); }}>⋯</button>
                         </td>
                       </tr>
@@ -346,6 +360,7 @@ export default function App() {
       )}
       </div>
       </div>
+      {tour && <Tour role={me?.role ?? ""} settingsAdmin={!!me?.settings_admin} onClose={closeTour} />}
     </div>
   );
 }

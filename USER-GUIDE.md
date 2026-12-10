@@ -39,8 +39,9 @@ them depends on, the worked-out value is put back in front of you.
 | Failed | The read did not finish. Open it and press **Read it again** |
 | To check | Finished reads nobody has compared with the page yet (see Checking the read) |
 
-The tiles at the top count the same things. A banner at the top shows anything that needs
-attention, such as a failed read.
+The figures at the top count the same things; Failed or stalled counts reads that stopped. The ?
+beside a heading explains that part of the screen, and **Tour** in the top bar walks through the
+screen (it opens by itself once per visit until you tick "Don't show this").
 
 ## Checking a contract
 

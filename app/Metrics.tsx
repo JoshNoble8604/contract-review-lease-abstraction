@@ -1,3 +1,4 @@
+import Help from "./Help";
 import { useMemo, useState } from "react";
 import type { Job } from "@project/lib/jobs";
 import type { CheckSummary } from "@project/lib/checks";
@@ -42,7 +43,10 @@ export default function Metrics({ jobs, checks, onBack }: { jobs: Job[]; checks:
   return (
     <main className="metrics">
       <div className="metrics-head">
-        <h1>How the pipeline is doing</h1>
+        <h1>How the pipeline is doing <Help title="Metrics">
+          <p>How many contracts went through with no correction, why the rest were held, and how accurate the reading is.</p>
+          <p>Accuracy comes from <strong>reads checked by a person</strong>: someone compared each value read with the page. The more contracts are checked (the To check view), the more these figures can be trusted.</p>
+        </Help></h1>
         <nav className="tabs" aria-label="Period">
           {([["30", "Last 30 days"], ["90", "Last 90 days"], ["all", "Everything"]] as Array<[Window, string]>).map(([k, l]) => (
             <button key={k} className={win === k ? "active" : ""} onClick={() => setWin(k)}>{l}</button>
