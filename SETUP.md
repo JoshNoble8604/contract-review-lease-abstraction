@@ -26,8 +26,12 @@ The app calls the Tray project through one API Management operation.
    | Contracts - Read a PDF's pages (DP-READ) | OCR with Merlin IDP, or returns a saved reading |
 
 2. **Enable** all five workflows (each row's ⋯ menu).
-3. **Mask the logs.** In each workflow, open every step's settings and turn on **Log masking**.
+3. **Mask the logs, before any real lease is read.** In each of the five workflows, open every
+   step's ⋯ menu and choose **Mask log data** (the menu then offers "Unmask log data").
    The steps carry lease text, and masked steps keep it out of Tray's execution logs.
+   Tray does not carry this setting in the import file, so a fresh import logs everything
+   until you do it, and it must be done again after any re-import.
+   You check it in step 5.
 4. Note the project's id: the UUID in the project's URL (`.../projects/<project id>/...`).
 
 ## 2. Give the app a key to the Tray project
@@ -76,12 +80,16 @@ Helix.
 
 ## 5. First run
 
-1. Open the app and sign in with Tray. Open **Admin controls** and list your reviewers,
-   approvers and admins. Optionally require a second person to approve, and set how long decided
+1. Open the app and sign in with Tray. Until Admin controls are saved, only the `admins` from
+   step 3 can use the app. Open **Admin controls** and list your reviewers, approvers and admins.
+   Keep the app's access in Helix on named people rather than "all workspace members". Optionally require a second person to approve, and set how long decided
    contracts are kept.
-2. Upload a short lease. It is read in about a minute per 20 pages. The queue shows it as
-   **Needs review** when done.
-3. If it fails, see "When something goes wrong" in `RUNBOOK.md`.
+2. Upload a short test document that is not a customer lease. It is read in about a minute per
+   20 pages. The queue shows it as **Needs review** when done.
+3. **Check the masking.** In Tray, open that run's execution log for each workflow (CON-READ and
+   CON-EXTRACT are the ones with the most text) and confirm the steps show as masked, not the
+   page text. Fix any step that is not before reading a real lease.
+4. If it fails, see "When something goes wrong" in `RUNBOOK.md`.
 
 ## Keeping it in git
 

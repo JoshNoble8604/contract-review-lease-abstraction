@@ -1,4 +1,5 @@
 import { callContractsApi } from "./trayapi";
+import { allowedHost } from "./hosts";
 import { addUsage } from "./alerts";
 import { getFile, saveJob, statusOf, trayJobId, type Job } from "./jobs";
 import { applyDecisions, emptyDecisions, openFlags } from "./abstract";
@@ -21,7 +22,7 @@ async function collectWords(ctx: any, review: any): Promise<{ v: number; pages: 
   const wanted = new Set<number>();
   (review.sections ?? []).forEach((s: any) => (s.pages ?? []).forEach((n: number) => wanted.add(n)));
   (review.flags ?? []).forEach((f: any) => wanted.add(f.page));
-  const files = (review.word_files ?? []).filter((f: any) => [...wanted].some((n) => n >= f.first_page && n <= f.last_page));
+  const files = (review.word_files ?? []).filter((f: any) => allowedHost(f.url, ctx.config) && [...wanted].some((n) => n >= f.first_page && n <= f.last_page));
   const pages: Array<{ n: number; w: unknown[] }> = [];
   for (let i = 0; i < files.length; i += 5) {
     const got = await Promise.all(files.slice(i, i + 5).map(async (f: any) => {
@@ -49,6 +50,7 @@ async function fetchReview(ctx: any, job: Job): Promise<any | null> {
   if (r.ok === false && !r.pending) return { ok: false, message: r.message || "The review failed in Tray." };
   const url = r.file?.url;
   if (!r.ok || !url) return null;
+  if (!allowedHost(url, ctx.config)) return { ok: false, message: "Tray returned a review link outside its file store, so it was not downloaded." };
   const text = await ctx.http.get(url, { timeout: 60_000 }).text();
   let review: any;
   try { review = JSON.parse(text); } catch { return { ok: false, message: "The review file could not be read." }; }

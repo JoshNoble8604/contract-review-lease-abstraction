@@ -2,7 +2,7 @@
   "mcpServers": {
     "helix": {
       "command": "npx",
-      "args": ["-y", "@trayai/helix-cli@latest", "mcp"],
+      "args": ["-y", "@trayai/helix-cli@1.44.1", "mcp"],
       "cwd": "."
     }
   }

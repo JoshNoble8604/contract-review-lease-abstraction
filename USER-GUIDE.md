@@ -45,6 +45,8 @@ attention, such as a failed read.
 
 The PDF is on one side, the abstract on the other, section by section (parties, premises, term,
 rent, renewal options, deposit, subletting, holdover).
+Every section starts closed, with its state on the header (**to check**, **checked**,
+**confirmed** or **not in document**). Click a section to open it and show its first page.
 
 - **Correct a value**: type it, or click the right words on the page (or draw a box around them)
   to take the value from there.

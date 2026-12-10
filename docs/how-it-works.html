@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Lease abstraction: how it works</title>
+<style>
+@page { size: 11in 8.5in; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { width: 11in; height: 8.5in; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: #1b2a3a; background: #fff; padding: 0.7in 0.5in 0.5in; }
+h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.3px; }
+.sub { font-size: 15px; color: #5a6b7d; margin-top: 8px; }
+.stage { position: relative; width: 10in; height: 4.6in; margin-top: 0.55in; }
+.box { position: absolute; top: 40px; width: 118px; height: 190px; border-radius: 12px; background: #f3f6fa; border: 1.5px solid #d5dee8; padding: 14px 12px; }
+.box .n { width: 28px; height: 28px; border-radius: 50%; background: #1b2a3a; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.box h2 { font-size: 16px; margin: 12px 0 6px; }
+.box p { font-size: 12px; line-height: 1.4; color: #44566a; }
+.box.ai { background: #eef4ff; border-color: #a9c2f0; }
+.box.ai .n { background: #2f62c8; }
+.box.check { background: #fff7e8; border-color: #efc777; }
+.box.check .n { background: #c98a12; }
+.box.done { background: #ecf8f1; border-color: #94d1ad; }
+.box.done .n { background: #23905a; }
+.person { position: absolute; left: 594px; top: 300px; width: 230px; height: 74px; border-radius: 12px; border: 1.5px dashed #c98a12; background: #fff; padding: 12px 14px; }
+.person h2 { font-size: 14px; margin-bottom: 4px; }
+.person p { font-size: 12px; color: #44566a; line-height: 1.35; }
+.tag { position: absolute; font-size: 11px; font-weight: 600; color: #8a6210; background: #fff; padding: 0 4px; }
+svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.legend { position: absolute; top: 0; left: 0; font-size: 12px; color: #5a6b7d; display: flex; gap: 18px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.promise { margin-top: 0.1in; display: flex; gap: 0.3in; }
+.promise div { flex: 1; border-top: 3px solid #1b2a3a; padding-top: 10px; }
+.promise h3 { font-size: 14px; margin-bottom: 4px; }
+.promise p { font-size: 12.5px; color: #44566a; line-height: 1.45; }
+</style></head><body>
+<h1>Lease abstraction: how it works</h1>
+<p class="sub">From a signed lease PDF to an approved lease abstract, with a person in control at every decision.</p>
+
+<div class="stage">
+  <div class="legend">
+    <span style="--c:#1b2a3a">Your team</span>
+    <span style="--c:#2f62c8">Automated with AI</span>
+    <span style="--c:#c98a12">Quality check</span>
+    <span style="--c:#23905a">Output</span>
+  </div>
+
+  <svg width="960" height="400">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8796a8"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c98a12"/></marker></defs>
+    <g stroke="#8796a8" stroke-width="2" fill="none" marker-end="url(#a)">
+      <line x1="120" y1="135" x2="140" y2="135"/>
+      <line x1="260" y1="135" x2="280" y2="135"/>
+      <line x1="400" y1="135" x2="420" y2="135"/>
+      <line x1="540" y1="135" x2="560" y2="135"/>
+      <line x1="680" y1="135" x2="700" y2="135"/>
+      <line x1="820" y1="135" x2="840" y2="135"/>
+    </g>
+    <g stroke="#c98a12" stroke-width="2" fill="none" stroke-dasharray="5 4" marker-end="url(#b)">
+      <path d="M620,232 L620,298"/>
+      <path d="M760,298 L760,232"/>
+    </g>
+  </svg>
+
+  <div class="box" style="left:2px"><div class="n">1</div><h2>Upload</h2><p>A reviewer uploads the signed lease as a PDF, scanned or digital.</p></div>
+  <div class="box ai" style="left:142px"><div class="n">2</div><h2>Read</h2><p>Every page is turned into text, including scanned pages.</p></div>
+  <div class="box ai" style="left:282px"><div class="n">3</div><h2>Sort</h2><p>AI groups the pages into lease sections: parties, premises, term, rent, renewals.</p></div>
+  <div class="box ai" style="left:422px"><div class="n">4</div><h2>Extract</h2><p>AI fills in each field from its section, and records the page it came from.</p></div>
+  <div class="box check" style="left:562px"><div class="n">5</div><h2>Check</h2><p>Each value is matched to its source page. Anything unconfirmed is flagged.</p></div>
+  <div class="box" style="left:702px"><div class="n">6</div><h2>Approve</h2><p>An approver reviews the abstract, side by side with the lease, and signs off.</p></div>
+  <div class="box done" style="left:842px"><div class="n">7</div><h2>Deliver</h2><p>A Word lease abstract and a file ready to load into Tango.</p></div>
+
+  <span class="tag" style="left:626px; top:256px">Flagged</span>
+  <div class="person"><h2>A reviewer confirms it</h2><p>They see the value and its page, then accept or correct it.</p></div>
+</div>
+
+<div class="promise">
+  <div><h3>Every value is traceable</h3><p>Each field in the abstract links back to the page of the lease it came from.</p></div>
+  <div><h3>People make the decisions</h3><p>AI does the reading. Nothing is final until a person approves it.</p></div>
+  <div><h3>Fits your systems</h3><p>Output goes straight into Tango, with a Word copy for the lease file.</p></div>
+</div>
+</body></html>

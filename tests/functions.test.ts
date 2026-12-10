@@ -98,8 +98,9 @@ function readyCase(extra: any = {}) {
 beforeEach(() => { world = { kv: new Map(), files: new Map(), calls: [], logs: [] }; });
 
 describe("who may see contracts", () => {
-  it("anyone signed in, until the controls say otherwise; nobody signed out", async () => {
-    expect((await call(jobsGet, ctx("stranger"))).status).toBe(200);
+  it("only the settings admins until the controls are saved; nobody signed out", async () => {
+    expect((await call(jobsGet, ctx("stranger"))).status).toBe(403);
+    expect((await call(jobsGet, ctx(ADMIN))).status).toBe(200);
     expect((await call(jobsGet, ctx(""))).status).toBe(403);
     world.kv.set("policy", policy({}));
     expect((await call(jobsGet, ctx("stranger"))).status).toBe(403);
@@ -278,6 +279,7 @@ describe("who can open the app", () => {
 });
 
 describe("a store timeout on one contract", () => {
+  beforeEach(() => { world.kv.set("policy", policy({})); });
   it("leaves the queue and the every-minute job working for the rest", async () => {
     world.kv.set("jobs", ["slow-0001", "fine-0002"]);
     world.kv.set("job:fine-0002", { id: "fine-0002", status: "ready", parts: [], created_at: "2026-12-01T00:00:00Z" });
@@ -293,6 +295,7 @@ describe("a store timeout on one contract", () => {
 });
 
 describe("a slow file store", () => {
+  beforeEach(() => { world.kv.set("policy", policy({})); });
   /** The app store answers "not found" for the first `misses` reads of `path`: ctx.fs() misses
    *  it, and so does the old ctx.files() store it falls back to. */
   function flaky(c: any, path: string, misses: number) {

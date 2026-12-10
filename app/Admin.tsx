@@ -143,7 +143,7 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
         {view && page === "people" && (
           <p className="muted small">
             {view.source === "settings"
-              ? "Nothing saved here yet: admins come from the project settings and anyone signed in may review."
+              ? "Nothing saved here yet: admins come from the project settings and nobody else has access until an admin names reviewers and approvers here."
               : `Version ${view.version}${view.saved_by ? `, saved by ${label(view.saved_by)}` : ""}${view.saved_at ? ` on ${when(view.saved_at)}` : ""}.`}
           </p>
         )}

@@ -1,4 +1,5 @@
 import type { Job } from "./jobs";
+import { allowedHost } from "./hosts";
 
 // Saved readings: Merlin IDP's output for each part (and for each page read again with tables on),
 // kept beside the contract's PDFs. Reading a contract again sends a link to each one and DP-READ
@@ -32,7 +33,7 @@ export function readingOk(text: string): boolean {
  * skipped: that part is simply read by Merlin IDP again next time.
  */
 export async function keepReadings(
-  ctx: { http: Http; files(): Files; log: { warn(m: string, d?: object): void } },
+  ctx: { http: Http; files(): Files; config?: any; log: { warn(m: string, d?: object): void } },
   job: Job, review: any,
 ): Promise<void> {
   const parts: Array<{ first_page: number; url: string }> = review?.ocr_files?.parts ?? [];
@@ -41,7 +42,7 @@ export async function keepReadings(
   const jobs = [
     ...parts.map((p) => ({ kind: "parts" as const, key: Number(p.first_page), url: p.url, path: ocrPartPath(job.id, Number(p.first_page)) })),
     ...tables.map((t) => ({ kind: "tables" as const, key: Number(t.n), url: t.url, path: ocrTablePath(job.id, Number(t.n)) })),
-  ].filter((j) => j.key >= 1 && /^https:\/\//i.test(String(j.url ?? "")));
+  ].filter((j) => j.key >= 1 && allowedHost(j.url, ctx.config));
   for (let i = 0; i < jobs.length; i += 4) {
     await Promise.all(jobs.slice(i, i + 4).map(async (j) => {
       try {

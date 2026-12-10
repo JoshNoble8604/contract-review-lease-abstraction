@@ -29,7 +29,7 @@ Browser ──upload in 512 KB slices──▶ App (Helix, Tray-hosted)
 | Processor | What it receives | Kept there |
 |---|---|---|
 | App storage (Helix files and key-value store, Tray-hosted, region us1) | The PDF, its parts and single pages, the saved readings (OCR text and word positions), the review, reviewers' decisions, a job record per contract | Until the contract is deleted (by a person or by the retention rule) |
-| Tray workflows (5, in one project) | Download links, page text, the review | Execution logs: step input and output are masked on every step that carries lease text (SETUP.md), so logs show metadata only. Tray account storage: the review link, until the app deletes the contract. Tray temporary files (readings, review): Tray's file expiry |
+| Tray workflows (5, in one project) | Download links, page text, the review | Execution logs: once log masking is switched on after import (SETUP.md, steps 1.3 and 5.3; Tray does not carry it in the import file), step input and output are masked, so logs show metadata only. Tray account storage: the review link, until the app deletes the contract. Tray temporary files (readings, review): Tray's file expiry |
 | Merlin IDP | Each page image (once; a page holding a table a second time) | Under Tray's Merlin IDP terms |
 | Merlin AI | Page text, a section at a time | Under Tray's Merlin AI terms |
 

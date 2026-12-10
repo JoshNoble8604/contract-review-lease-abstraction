@@ -9,10 +9,10 @@ const doc = (over: Partial<PolicyDoc> = {}): PolicyDoc => ({
 const saved = (p: PolicyDoc, version = 1) => ({ version, policy: p, saved_by: "ann", saved_at: "2026-12-01T00:00:00Z", note: "", changes: [] });
 
 describe("admin controls", () => {
-  it("before anything is saved: anyone reviews, only settings admins approve or delete", () => {
+  it("before anything is saved: only settings admins, nobody else", () => {
     const e = effective(null, config);
     expect(e.source).toBe("settings");
-    expect(can(e, "stranger", "review", config)).toBe(true);
+    expect(can(e, "stranger", "review", config)).toBe(false);
     expect(can(e, "stranger", "approve", config)).toBe(false);
     expect(can(e, "stranger", "delete", config)).toBe(false);
     expect(can(e, "boss-1", "admin", config)).toBe(true);
@@ -65,5 +65,15 @@ describe("admin controls", () => {
     expect(dueAt(job, 0)).toBeNull();
     expect(dueAt({ ...job, decided: null }, 30)).toBeNull();
     expect(new Date(dueAt(job, 30)!).toISOString()).toBe("2026-12-31T00:00:00.000Z");
+  });
+});
+
+describe("before admin controls are saved", () => {
+  const config = { admins: "ann" };
+  it("lets only the settings admins in", () => {
+    const e = effective(null, config);
+    expect(can(e, "ann", "review", config)).toBe(true);
+    expect(can(e, "stranger", "view", config)).toBe(false);
+    expect(can(e, "stranger", "review", config)).toBe(false);
   });
 });

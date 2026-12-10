@@ -40,9 +40,9 @@ export function settingsAdmins(config: any): string[] {
   return String(config?.admins ?? "").split(",").map((s) => s.trim()).filter((s) => ID_RE.test(s));
 }
 
-/** The policy before anyone has saved one: anyone may review, only settings admins approve. */
+/** The policy before anyone has saved one: only the settings admins, until they name who else may use it. */
 export function defaultPolicy(config: any): PolicyDoc {
-  return { admins: settingsAdmins(config), approvers: [], reviewers: "*", second_person: false, retention_days: 0, names: {} };
+  return { admins: settingsAdmins(config), approvers: [], reviewers: [], second_person: false, retention_days: 0, names: {} };
 }
 
 /** Why a stored policy cannot be used, or "" when it can. */

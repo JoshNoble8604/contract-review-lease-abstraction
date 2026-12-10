@@ -145,7 +145,7 @@ describe("saved readings: kept from a finished review, reused on a re-read", () 
     const ctx = { http: { get: () => ({ text: async () => reading2 }) }, log: { warn: () => undefined },
       files: () => ({ put: async () => { throw new Error("409 already saved by another concurrent process"); }, head: async () => ({ size: 10 }) }) };
     const job: any = { id: "j2" };
-    await keepReadings(ctx as any, job, { ocr_files: { parts: [{ first_page: 1, url: "https://t/o" }], tables: [] } });
+    await keepReadings(ctx as any, job, { ocr_files: { parts: [{ first_page: 1, url: "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/o" }], tables: [] } });
     expect(job.ocr.parts).toEqual([1]);
   });
 
@@ -158,10 +158,10 @@ describe("saved readings: kept from a finished review, reused on a re-read", () 
 
   it("copies each part's and table page's reading and notes them on the job; a bad one is skipped", async () => {
     const put: Record<string, string> = {};
-    const bodies: Record<string, string> = { "https://t/o1": reading, "https://t/o21": "<Error/>", "https://t/t2": reading };
+    const bodies: Record<string, string> = { "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/o1": reading, "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/o21": "<Error/>", "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/t2": reading };
     const ctx = { http: { get: (u: string) => ({ text: async () => bodies[u] }) }, files: () => ({ put: async (p: string, d: string) => { put[p] = d; } }), log: { warn: () => undefined } };
     const job: any = { id: "j1", ocr: { parts: [41], tables: [] } };
-    await keepReadings(ctx, job, { ocr_files: { parts: [{ first_page: 1, url: "https://t/o1" }, { first_page: 21, url: "https://t/o21" }], tables: [{ n: 2, url: "https://t/t2" }, { n: 3, url: "file:///x" }] } });
+    await keepReadings(ctx, job, { ocr_files: { parts: [{ first_page: 1, url: "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/o1" }, { first_page: 21, url: "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/o21" }], tables: [{ n: 2, url: "https://workflow-file-uploads.s3.us-west-2.amazonaws.com/t2" }, { n: 3, url: "file:///x" }] } });
     expect(job.ocr).toEqual({ parts: [1, 41], tables: [2] });
     expect(Object.keys(put).sort()).toEqual([ocrPartPath("j1", 1), ocrTablePath("j1", 2)].sort());
     expect(ocrPartPath("j1", 1)).toBe("contracts/j1/ocr-part-0001.json");

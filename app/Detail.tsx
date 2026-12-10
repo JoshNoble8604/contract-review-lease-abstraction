@@ -311,7 +311,7 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
             inputs={inputs} select={select} edit={(e) => edit(s.section, e)} showPage={showPage}
             undo={() => setEdits(({ [s.section]: _, ...rest }) => rest)} unsaved={!!edits[s.section]} />)}
 
-          <details className="group" open={!toDo}>
+          <details className="group">
             <summary><h3>Lease abstract</h3><span className="muted small">{found} section{found === 1 ? "" : "s"} with values</span></summary>
             <div className="paper">
               {blocks.map((b, i) => (
@@ -422,7 +422,8 @@ function SectionGroup({ s, e, active, locked, inputs, select, edit, undo, unsave
   inputs: React.MutableRefObject<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>;
   select: (k: string, page?: number) => void; edit: (e: SectionEdit) => void; undo: () => void; unsaved: boolean; showPage: (n: number) => void;
 }) {
-  const [open, setOpen] = useState(s.open);
+  // Every section starts closed so the page is not overwhelming; its header says whether it needs checking.
+  const [open, setOpen] = useState(false);
   useEffect(() => { if (active?.startsWith(`${s.section}:`)) setOpen(true); }, [active]);
   const [showEmpty, setShowEmpty] = useState(false);
   const state = s.confirmed ? "confirmed" : s.open ? "to check" : !s.pages.length ? "not in document" : "checked";
