@@ -1,0 +1,36 @@
+# Checks every push and pull request. Deploying is a separate step (helix deploy): see RUNBOOK.md.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Tray steps never contain a Tray placeholder
+        run: |
+          if grep -n '{\$\.' tray/*.js; then echo "Tray fills in {\$. and the step fails"; exit 1; fi
+      - name: Tray step copies are in sync (node tools/sync.mjs)
+        run: |
+          node tools/sync.mjs
+          git diff --exit-code
+      - name: Scorer parses
+        run: python3 -c "import ast,sys; ast.parse(open('tools/score.py').read())"
+      - name: Typecheck and build the app
+        run: npm run build
+      - name: Tests
+        run: npm test
+      - name: Import file is current (node tools/update-kit.mjs)
+        run: node tools/update-kit.mjs --check
+      - name: No customer documents
+        run: |
+          if git ls-files | grep -iE '\.(pdf|xlsx|xlsm|docx)$'; then echo "Customer documents must not be committed"; exit 1; fi

@@ -1,0 +1,117 @@
+# Runbook
+
+How Contract Review runs, how to look after it, and how to change it. Setting it up: `SETUP.md`.
+
+## How it runs
+
+```
+Browser ─512 KB slices─▶ /upload ─▶ /start: join, split into ≤20-page parts and single pages,
+                                     store them, a download link per part
+                                     ─▶ CON-API "contract" (replies at once)
+                                                     │
+                                                     ▼
+CON-P ─ for each part ─▶ CON-READ: DP-READ (Merlin IDP OCR, or the saved reading), lay out
+      │                  pages, Merlin AI tags each page with lease sections and a document type
+      ├ group pages into sections: at most 12 pages from at most 3 parts per section (the rest
+      │ flagged); parties always gets the first two pages and the signature pages
+      ├ pages that hold a table are read again with Merlin IDP's table recognition
+      ├ for each section ─▶ CON-EXTRACT: Merlin AI fills in its fields; every value checked
+      │                    against its page
+      ├ document checks: work out implied dates and amounts, required fields, flagged pages
+      └ write the review and leave its link for the app
+Every minute the app's collector asks CON-API "contract_status" for contracts still being read
+and copies a finished review, the page words and the saved readings into the app's stores.
+```
+
+The app splits the PDF because Merlin IDP reads at most 20 pages per call and Tray cannot split a
+PDF. Saved readings (the OCR output of each part) are kept with the contract, so **Read it again**
+uses no Merlin IDP pages; only a change to the OCR itself needs a fresh read (`fresh_ocr` on
+`POST /job/<id>/retry`).
+
+## The fields and the checks
+
+`lib/fields.ts` is the one list of sections and fields; each names its Tango tab and field.
+After changing it, run `node tools/sync.mjs` (it copies the list into the Tray step that needs
+it) and `node tools/update-kit.mjs`.
+
+A value passes only when its quote is printed word for word on its page, the quote prints the
+value (dates in any common format, read both day/month and month/day; amounts; text), and it was
+not guessed (except fields marked `inferable`, such as currency). Values a lease implies but does
+not print (expiry from commencement plus term, rent period ends, renewal and notice dates) are
+worked out by a script from values that passed, fill only empty fields, and are marked worked out.
+
+A lease must state its parties, premises street and city, term and base rent; an amendment,
+rider or renewal fills only what it states. Pages are flagged when they could not be read, have no
+text, were not sorted, or carry words for a section that did not read them.
+
+Rules worth knowing when reading results:
+
+| Rule | Where |
+|---|---|
+| A blank attached form (memorandum of lease, estoppel) states nothing through its labels; words typed into it do | CON-READ.sort-prompt.txt, CON-EXTRACT.prompt.txt |
+| Landlord and tenant are the legal name only, without the entity description | lib/fields.ts |
+| Term end is the initial term's end, not a final expiry counting renewals | lib/fields.ts |
+| A printed renewal date wins over a worked-out one | lib/fields.ts |
+| A schedule item overrides the clause that refers to it; an area stated in the text beats a plan | CON-EXTRACT.prompt.txt |
+| A garbled OCR date (a day printed "3th") fails its check and is settled from other dates in the lease | CON-EXTRACT.check-step.js, CON-EXTRACT.prompt.txt |
+| A guessed currency follows the premises' country | CON-P.check-step.js |
+
+## Day to day
+
+- **The queue** leads with contracts that need a person and why. Reviewers correct, confirm and
+  save; an approver approves once nothing is open; then download the Word abstract or Tango CSV.
+- **Alerts** show as a banner in the app and are logged once each as errors: a contract that
+  failed (for 7 days, or until decided or read again), one that stalled, and Merlin IDP pages at
+  80% and 100% of `merlinMonthlyPages`. Read them with `helix logs --errors --since 1d`.
+- **Retention**: Admin controls can delete decided contracts after a number of days (checked
+  hourly). Uploads that never became a contract are removed after a day.
+
+## When something goes wrong
+
+| Symptom | What to do |
+|---|---|
+| A contract failed | Open it and **Read it again** (no OCR pages). If it fails again: `helix logs --errors --since 1d`, then the CON-P execution in Tray for that job id (`<job id>`, or `<job id>-a<attempt>` after a retry). Step data is masked; the error message is not |
+| Stalled | Usually Tray retrying a storage step, which can take minutes. Wait, or read it again |
+| Upload refused | Over 100 MB, or not a PDF. Split the PDF and upload each part |
+| Merlin IDP allowance reached | Ask Tray for a higher allowance. Reading contracts again still works |
+| "The app is locked" | Admin controls failed their check: one of the `admins` in `helix.config.ts` opens Admin controls and saves them |
+| Nothing is collected | Check the `contractsapi` authentication still holds a valid client token (API Management → clients). To rotate: create a new client, update the authentication |
+
+## Changing the pipeline
+
+Every Tray script and prompt lives in `tray/` and is the exact text of a step; `tray/manifest.tsv`
+lists which file is which step. To change one:
+
+1. Edit the file. Never write the Tray placeholder opener (a dollar-dot in braces) in a
+   `tray/*.js` file, even in a comment: Tray fills it in and the step fails.
+2. Add or update a test in `tests/pipeline.test.ts` and run `npm test`. Tests use invented
+   leases only; never put a customer document in the repo.
+3. `node tools/update-kit.mjs` so the import file matches.
+4. Put the change into Tray: paste the file's whole text into that step's property (the
+   manifest names the workflow, step and property), or import the updated
+   `kit/contracts.tray.json` as a new project and point `contractsApiUrl` at it.
+5. Commit. CI checks the step files, the import file, the build and the tests.
+
+App changes (`app/`, `functions/`, `lib/`): `npm test`, `npm run build`, then
+`helix deploy --wait`.
+
+## Measuring accuracy
+
+`tools/score.py` scores reviews against a labelled answer sheet (one row per document, one column
+per field) and lists every miss with the words the app read it from:
+
+```
+python3 -I tools/score.py answers.xlsx reviews/ --text pages/ --out report.md --json scores.json
+```
+
+`reviews/` holds each contract's review (`GET /job/<id>`'s `review`), named with its document
+number. Keep answer sheets, reviews and reports out of the repo: they hold customer data. Because
+the AI varies by about one field per contract between runs, compare averages over several
+documents rather than single fields.
+
+## Limits
+
+- 100 MB per PDF (a 400-page, 105 MB scan uploads in about 90 s and is split and stored in about
+  85 s; larger files run out of memory). Up to 4,000 pages per contract.
+- A section reads at most 12 pages, from at most 3 parts; more is flagged for a person.
+- Text values are copied as printed; the Tango export does not map them to Tango's lists.

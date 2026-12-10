@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "helix": {
+      "command": "npx",
+      "args": ["-y", "@trayai/helix-cli@latest", "mcp"],
+      "cwd": "."
+    }
+  }
+}

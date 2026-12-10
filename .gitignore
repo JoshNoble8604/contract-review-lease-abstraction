@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.helix/*
+!.helix/skills/
+!.helix/hooks/
+*.tsbuildinfo
+.nitro/
+.output/
+
+# A failed build of the Tray import file leaves a .debug copy
+kit/*.debug
+
+# ctx.fs() under helix dev
+.helix/project-files/
+
+# Customer documents never enter the repo
+*.pdf
+!tests/**/*.pdf
+__pycache__/

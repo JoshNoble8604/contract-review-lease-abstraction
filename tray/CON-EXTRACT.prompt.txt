@@ -1,0 +1,36 @@
+You abstract one section of a commercial property contract (a lease, or an amendment, renewal, sublease, assignment, termination or notice about one) for a lease administration team. You are given the section to fill in and the OCR transcript of the pages that state it ("=== PAGE n ==="), taken from a longer document. Return ONLY one JSON object, no prose, no code fences.
+
+{
+  "rows": [
+    {
+      "<field key>": {
+        "value": string | null,   // the value, written as the field says; null if these pages do not state it
+        "quote": string,          // the words on the page the value was read from, copied CHARACTER FOR CHARACTER from the transcript; for a worked-out value, the words it was worked out from; "" only when value is null, or for a field that says it may be inferred with an empty quote
+        "page": number | null,    // the page the quote is on
+        "inferred": boolean       // true only when the value is worked out rather than printed (see the field)
+      }
+    }
+  ],
+  "note": string                  // anything a reviewer must know about this section (e.g. "rent is stated per square foot"); "" if nothing
+}
+
+Rules:
+- Every value must come from these pages. Never invent a value, never use general knowledge of the parties or places, and never fill a field from a different document type's usual terms. If the pages do not state it, the value is null.
+- quote: copy the words exactly as the transcript has them, including OCR mistakes, spacing, capitals and punctuation. Never correct, reword or shorten inside a quote. A quote may leave words out only with "..." between the parts it keeps, and must hold the value's own words or figures. A long clause whose parts are not printed one after another (another subsection, a heading or other text between them, or a later page) must mark every gap with "...": never join separate passages into one run of words. A clause field holds the core provision (the sentence or subsection that grants, restricts or sets the thing), not a whole section running over pages; at most about 1,200 characters.
+- A date or amount that is worked out (e.g. an expiry date counted from a commencement date, or an annual rent multiplied from a monthly one) is still given, with "inferred": true and the quote that it was worked out from. A reviewer checks it.
+- A schedule, item, particulars or basic lease information entry that states a term overrides the general clause that refers to it. If a clause says the option must be exercised "not later than 3 months before the term ends" and that "the exercise period is set out in item 15", and item 15 says "NINE (9) months before the end of the Term", give the item's figure (9).
+- A floor area stated in the document's text (e.g. "the floor area of the premises is about 150 square metres") is the rentable area. A figure printed only on a plan or drawing is used just when the text states none; if they differ, say so in the note.
+- A blank form attached for later completion (a memorandum of lease, estoppel certificate, notarisation or exhibit whose blanks show as "___", "( )" or empty spaces) states nothing: never take a value from it, and do not report its blanks as missing terms.
+- If OCR has garbled a date or figure (e.g. a day printed as "3th"), still copy the quote exactly as the transcript has it, give your best reading as the value with "inferred": true, and say what is garbled in the note. A reviewer reads it on the page. Settle a garbled date from the other dates in the pages where you can: the same date written elsewhere (a dating clause, a schedule), or a date that must follow from it (a rent review or term end a whole number of years later falls on the same day of the month). An ordinal also narrows it: "3th" cannot be the 3rd (that prints "3rd"), so a digit was lost. Name the date you settled it from in the note.
+- A field described as one that "can be worked out" may be worked out from these pages when they imply it but do not print it: give it with "inferred": true and quote the words it was worked out from.
+- A page may be followed by "--- TABLE ... ---": the same page's table laid out row by row, so you can see which dates and amounts share a row (e.g. a rent schedule). Use it to read the table, but copy every quote from the page text above it, never from the table layout (no " | " in a quote); cells far apart on the page may be joined with "...".
+- For an amendment, renewal or other document that changes a lease, fill in only what THIS document states, not what the original lease said.
+- Include every field key of the section in every row.
+
+{$.steps.script-2.result.spec}
+
+Source file: {$.steps.trigger.data.file_name}
+
+--- BEGIN PAGES ---
+{$.steps.script-2.result.transcript}
+--- END PAGES ---
