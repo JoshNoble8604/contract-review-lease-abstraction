@@ -4,6 +4,7 @@ import { getFile, saveJob, statusOf, trayJobId, type Job } from "./jobs";
 import { applyDecisions, emptyDecisions, openFlags } from "./abstract";
 import { store } from "./store";
 import { keepReadings } from "./ocr";
+import { schemaVersion } from "./schemaStore";
 
 // Collecting a finished review from Tray. CON-P leaves a link to its review file under
 // contract_review:<tray job id>; CON-API contract_status reads it back. Tray's file links expire after
@@ -82,7 +83,7 @@ export async function refreshJob(ctx: any, job: Job, force = false): Promise<Job
   const ok = review && review.ok !== false;
   if (ok) {
     const d0 = emptyDecisions();
-    const shown = applyDecisions(review, d0);
+    const shown = applyDecisions(review, d0, (await schemaVersion(ctx, job.schema_version)).sections);
     const flagsOpen = openFlags(review, d0).length;
     const sectionsOpen = shown.filter((s) => s.open).length;
     Object.assign(job, { finished_at: review.finished_at ?? new Date().toISOString(),

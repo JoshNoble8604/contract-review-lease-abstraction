@@ -30,8 +30,19 @@ uses no Merlin IDP pages; only a change to the OCR itself needs a fresh read (`f
 
 ## The fields and the checks
 
-`lib/fields.ts` is the one list of sections and fields; each names its Tango tab and field.
-After changing it, run `node tools/sync.mjs` (it copies the list into the Tray step that needs
+An admin changes the sections and fields from the app: **Admin controls › Sections and fields**.
+There they add, rename, reorder or remove sections and fields; say what a page about a section
+states (this sorts the pages), where it is and what each field is (for the AI filling it in), the
+kind of value, the values an option can take, whether a lease must state it, its Tango tab and
+field, and optional cue words. Saving makes a new version, checked first (unique ids, every option
+field has values, nothing Tray could misread). Contracts read from then on use it; one already read
+keeps the version it was read with until someone chooses **Read it again**, which reuses the saved
+OCR and spends no OCR pages. Every version is kept, and any can be started from again. The
+worked-out rules (expiry, rent period ends, renewal and notice dates, currency) belong to the
+built-in fields with those keys and cannot be edited; a new field is read from the page only.
+
+`lib/fields.ts` is the built-in list (version 0), used until an admin saves a version. After
+changing the built-in list, run `node tools/sync.mjs` (it copies the list into the Tray step that needs
 it) and `node tools/update-kit.mjs`.
 
 A value passes only when its quote is printed word for word on its page, the quote prints the

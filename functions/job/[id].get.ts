@@ -5,6 +5,7 @@ import { ID_RE, STORE_BUSY, StoreBusy, hasDecisions, jobKey, readFile, type Job 
 import { refreshJob } from "../../lib/collect";
 import { emptyDecisions, type Decisions } from "../../lib/abstract";
 import { store } from "../../lib/store";
+import { schemaVersion } from "../../lib/schemaStore";
 
 // One job, as the app holds it, and once it is ready, the review (without its page words, which
 // job/<id>/words serves in slices) and the decisions on it. Results are collected from Tray by the
@@ -34,5 +35,7 @@ export default defineFunction<typeof input>(async (ctx) => {
     }
   }
   const out = review ? { ...review, words: undefined, has_words: !!review.words?.pages?.length } : null;
-  return { job, review: out, decisions };
+  // The sections and fields it was read with, which the screen shows and exports.
+  const schema = await schemaVersion(ctx, job.schema_version);
+  return { job, review: out, decisions, sections: schema.sections, schema_version: schema.version };
 });

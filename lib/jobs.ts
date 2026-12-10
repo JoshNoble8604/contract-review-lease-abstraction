@@ -43,6 +43,9 @@ export type Job = {
   ocr?: { parts: number[]; tables: number[] };
   /** Merlin IDP pages this contract's runs sent for reading (saved readings excluded). */
   merlin_pages?: number;
+  /** The version of the sections and fields the contract was last read with (lib/schema.ts); 0 or
+   *  none: the built-in list. It is shown and exported with that version's fields. */
+  schema_version?: number;
   /** Table pages that had a saved reading when the current run started (the rest are read fresh). */
   run_saved_tables?: number[];
   /** Saves recorded in decisions/<id>.json; tells a missing decisions file from a slow read. */

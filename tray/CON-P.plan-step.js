@@ -10,7 +10,12 @@
  * reading a table page again with tables on; may be absent). A part or page may carry ocr_url, the
  * link to its saved reading (kept by the app after an earlier read): DP-READ then uses it instead
  * of Merlin IDP. Every part and page gets ocr_url, '' when there is none, so the steps that pass
- * it on always find it. The finished review is kept as a file whose link is stored
+ * it on always find it.
+ *
+ * sections (may be absent): the sections and fields an admin defined in the app, sent with every
+ * contract read after they were saved. Passed on as sections (to the grouping step, which uses
+ * its built-in list when there are none) and sort_sections (each one's id, label, page
+ * description and cue words, for CON-READ's sorting; [] means CON-READ's built-in list). The finished review is kept as a file whose link is stored
  * under "contract_review:<job_id>" in account storage; CON-API action contract_status reads it back.
  */
 function https(u) { return /^https:\/\//i.test(String(u || '')) ? String(u) : ''; }
@@ -33,6 +38,9 @@ exports.plan = function (t) {
   var pages = (Array.isArray(d.pages) ? d.pages : []).filter(function (p) {
     return p && Number(p.n) >= 1 && /^https:\/\//i.test(String(p.url || ''));
   }).map(function (p) { return { n: Number(p.n), url: String(p.url), ocr_url: https(p.ocr_url) }; });
+  var sections = (Array.isArray(d.sections) ? d.sections : []).filter(function (s) {
+    return s && typeof s === 'object' && /^[a-z][a-z0-9_]{1,39}$/.test(String(s.id || '')) && Array.isArray(s.fields) && s.fields.length;
+  });
   return {
     ok: problems.length === 0,
     problems: problems,
@@ -40,6 +48,8 @@ exports.plan = function (t) {
     file_name: String(d.file_name || 'contract.pdf'),
     parts: clean,
     pages: pages,
+    sections: sections,
+    sort_sections: sections.map(function (s) { return { id: s.id, label: String(s.label || s.id), sort: String(s.sort || s.hint || s.label || s.id), cues: Array.isArray(s.cues) ? s.cues : [] }; }),
     page_count: clean.reduce(function (n, p) { return Math.max(n, p.last_page || 0); }, 0),
     started_at: new Date().toISOString()
   };

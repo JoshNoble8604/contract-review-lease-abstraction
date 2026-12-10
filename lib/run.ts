@@ -2,6 +2,7 @@ import { callContractsApi } from "./trayapi";
 import { trayJobId, type Job } from "./jobs";
 import { ocrPartPath, ocrTablePath } from "./ocr";
 import { addUsage } from "./alerts";
+import { currentSchema } from "./schemaStore";
 
 // Start (or restart) CON-P for a job whose parts are already in the file store: a fresh
 // download link per part, then CON-API action "contract". Used by start.post.ts and by a retry.
@@ -43,7 +44,11 @@ export async function startRun(ctx: any, job: Job, opts: { freshOcr?: boolean } 
       pages.push({ n, url, ocr_url: savedTables.has(n) ? await saved(ocrTablePath(job.id, n)) : "" });
     }
   }
-  await callContractsApi(ctx, { action: "contract", job_id: trayJobId(job), file_name: job.file_name, parts, pages }, 60_000);
+  // The sections and fields in force (an admin's version, or none: Tray's built-in list).
+  const schema = await currentSchema(ctx);
+  await callContractsApi(ctx, { action: "contract", job_id: trayJobId(job), file_name: job.file_name, parts, pages,
+    ...(schema.version ? { sections: schema.sections } : {}) }, 60_000);
+  job.schema_version = schema.version;
   // Pages Merlin IDP reads in this run (table pages are counted when the review comes back).
   const fresh = parts.filter((p) => !p.ocr_url).reduce((n, p) => n + p.page_count, 0);
   job.merlin_pages = (job.merlin_pages ?? 0) + fresh;

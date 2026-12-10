@@ -19,11 +19,18 @@ function parseModel(raw) {
   return JSON.parse(a !== -1 && z > a ? raw.slice(a, z + 1) : raw);
 }
 
+// The sections of this contract (the layout's section_ids: the ones the app sent, or the built-in
+// list); this list only when a layout carries none.
 var SECTIONS = { parties: 1, premises: 1, term: 1, rent: 1, renewal: 1, deposit: 1, subletting: 1, holdover: 1 };
 var DOC_TYPES = { lease: 1, amendment: 1, renewal: 1, sublease: 1, assignment: 1, termination: 1, details_change: 1, notice: 1, other: 1 };
 
 exports.keep = function (model, layout) {
   var pages = (layout && layout.pages) || [];
+  var known = SECTIONS;
+  if (layout && Array.isArray(layout.section_ids) && layout.section_ids.length) {
+    known = {};
+    layout.section_ids.forEach(function (id) { known[String(id)] = 1; });
+  }
   var sorted = {}, parseError = '';
   try {
     (parseModel(model).pages || []).forEach(function (p) { if (p && p.page !== undefined) { sorted[Number(p.page)] = p; } });
@@ -31,7 +38,7 @@ exports.keep = function (model, layout) {
 
   var index = pages.map(function (p) {
     var s = sorted[p.n];
-    var secs = (s && Array.isArray(s.sections) ? s.sections : []).map(String).filter(function (x, i, a) { return SECTIONS[x] && a.indexOf(x) === i; });
+    var secs = (s && Array.isArray(s.sections) ? s.sections : []).map(String).filter(function (x, i, a) { return known[x] && a.indexOf(x) === i; });
     return {
       n: p.n,
       sorted: !!s,

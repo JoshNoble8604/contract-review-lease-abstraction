@@ -48,7 +48,7 @@ exports.spec = function (c) {
       + 'leave every other field null (the lease it changes states it, and that lease is not in these pages). Never take a value from the lease it refers to by guesswork.');
   }
   out.push(c.repeat
-    ? 'This section REPEATS: return one row per ' + (c.section === 'rent' ? 'period of the rent schedule (each step or year with its own rent)' : 'option') + ', in the order printed. Return "rows": [] if these pages state none.'
+    ? 'This section REPEATS: return one row per ' + (c.section === 'rent' ? 'period of the rent schedule (each step or year with its own rent)' : c.section === 'renewal' ? 'option' : 'separate ' + String(c.label || c.section).toLowerCase() + ' item') + ', in the order printed. Return "rows": [] if these pages state none.'
     : 'Return exactly one row.');
   out.push('FIELDS (the keys of each row):');
   (c.fields || []).forEach(function (f) {

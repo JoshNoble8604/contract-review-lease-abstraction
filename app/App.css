@@ -409,3 +409,27 @@ button.primary.danger { background: var(--red); border-color: var(--red); color:
 .field .quote { display: block; font-style: italic; }
 .abstract-block { margin-bottom: 10px; }
 .abstract-block p { margin: 2px 0; }
+
+/* Admin controls › Sections and fields (app/Schema.tsx) */
+.schema { display: flex; flex-direction: column; gap: 12px; }
+.schema label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 500; }
+.schema label .muted { font-weight: 400; }
+.schema input, .schema select, .schema textarea { font: inherit; font-weight: 400; }
+.schema textarea { resize: vertical; }
+.schema .schema-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.schema .schema-toggle { text-align: left; font-size: 15px; }
+.schema .caret { display: inline-block; width: 1em; }
+.schema .schema-sort { margin: 4px 0 0 1.4em; }
+.schema .schema-body { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.schema .schema-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.schema .schema-grid.four { grid-template-columns: 1.3fr 1fr 1fr auto; align-items: start; }
+.schema .schema-flags { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.schema .schema-fields { display: flex; flex-direction: column; gap: 10px; }
+.schema .schema-field { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.schema .option { flex-direction: row; align-items: flex-start; gap: 8px; font-weight: 400; }
+.schema .option span { display: flex; flex-direction: column; }
+.schema .option.tight { align-items: center; margin-top: 20px; }
+.schema .row-act { display: flex; gap: 8px; white-space: nowrap; }
+.schema .schema-actions { display: flex; gap: 14px; align-items: center; }
+.schema h3 { margin: 6px 0 0; font-size: 14px; }
+.schema ul.plain { list-style: none; margin: 6px 0 0; padding: 0; }

@@ -38,7 +38,7 @@ describe("the Tray files", () => {
   });
   it("the prompts only refer to steps their workflow has", () => {
     const read = readFileSync(join(TRAY, "CON-READ.sort-prompt.txt"), "utf8").match(/\{\$\.steps\.[\w-]+/g);
-    expect([...new Set(read)]).toEqual(["{$.steps.trigger", "{$.steps.script-1"]);
+    expect([...new Set(read)].sort()).toEqual(["{$.steps.script-1", "{$.steps.trigger"]);
     const ext = readFileSync(join(TRAY, "CON-EXTRACT.prompt.txt"), "utf8").match(/\{\$\.steps\.[\w.-]+\}/g);
     expect([...new Set(ext)].sort()).toEqual(["{$.steps.script-2.result.spec}", "{$.steps.script-2.result.transcript}", "{$.steps.trigger.data.file_name}"]);
   });

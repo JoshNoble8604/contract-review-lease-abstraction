@@ -28,7 +28,9 @@ flowchart LR
 ## What it abstracts
 
 The "In Document" fields of the Tango lease data points: the set the proof of concept's answer
-key covered. `lib/fields.ts` is the one list. Each field names its Tango tab and field.
+key covered, built in as `lib/fields.ts`. Each field names its Tango tab and field. Admins can add,
+change or remove sections and fields in the app (**Admin controls › Sections and fields**), without
+touching code; each saved version is kept, and a contract is read again with it at no OCR cost.
 
 | Section | Fields |
 |---|---|

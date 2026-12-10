@@ -2,7 +2,7 @@
 // what still needs a person, and the checks run again on the values a reviewer typed or picked.
 // Plain functions with tests (tests/abstract.test.ts); the screens only call them.
 
-import { SECTIONS, sectionDef, changedSince, type FieldDef } from "./fields";
+import { SECTIONS, changedSince, type FieldDef, type SectionDef } from "./fields";
 import type { Box, Check, FieldRead, Review, Row, Section } from "./types";
 import type { Job } from "./jobs";
 import type { PageWords } from "./locate";
@@ -68,14 +68,15 @@ export type Shown = Omit<Section, "rows"> & {
 const blankField = (): FieldRead => ({ value: "", quote: "", page: null, ok: true, empty: true, why: "Not stated on the pages read." });
 
 /** A section CON-P did not return (an older review, or a section added to lib/fields.ts since). */
-function missingSection(id: string): Section {
-  const def = sectionDef(id)!;
+function missingSection(def: SectionDef): Section {
+  const id = def.id;
   return { id, section: id, label: def.label, repeat: def.repeat, pages: [], source: "none", rows: def.repeat ? [] : [{}], note: "", status: "ready",
     checks: [{ key: "found", ok: true, label: "Pages for this section", detail: "No page of the document states this section." }] };
 }
 
-/** Each section with the reviewer's changes applied, in the order of lib/fields.ts. */
-export function applyDecisions(review: Review, d: Decisions): Shown[] {
+/** Each section with the reviewer's changes applied, in the order of the sections the contract was
+ *  read with (lib/schema.ts: an admin's version, or the built-in list of lib/fields.ts). */
+export function applyDecisions(review: Review, d: Decisions, sections: SectionDef[] = SECTIONS): Shown[] {
   const words = (review as any).words as PageWords | undefined;
   const byId = new Map((review.sections ?? []).map((s) => [s.section, s]));
   // Fields read under an older meaning (FIELDS_VERSION in lib/fields.ts) wait for a person.
@@ -100,8 +101,8 @@ export function applyDecisions(review: Review, d: Decisions): Shown[] {
     rent: touched("term") || touched("rent"),
     renewal: touched("term") || touched("renewal"),
   };
-  const shown = SECTIONS.map((def) => {
-    const s = byId.get(def.id) ?? missingSection(def.id);
+  const shown = sections.map((def) => {
+    const s = byId.get(def.id) ?? missingSection(def);
     const e = d.sections[def.id] ?? {};
     const nums = [...s.pages];
     const texts = pageTexts(words, nums);
@@ -172,8 +173,8 @@ export function openFlags(review: Review, d: Decisions) {
 }
 
 /** How many things on a contract still need a person. */
-export function toCheck(review: Review, d: Decisions): number {
-  return applyDecisions(review, d).filter((s) => s.open).length + openFlags(review, d).length;
+export function toCheck(review: Review, d: Decisions, sections: SectionDef[] = SECTIONS): number {
+  return applyDecisions(review, d, sections).filter((s) => s.open).length + openFlags(review, d).length;
 }
 
 export type Bucket = "needs_review" | "ready" | "approved" | "rejected" | "processing" | "failed";

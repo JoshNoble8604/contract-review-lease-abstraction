@@ -8,7 +8,9 @@
  *   contract       { job_id, file_name, parts: [{ url, first_page, page_count }] } starts CON-P
  *                  (fire and forget) with the parts the app split the PDF into (at most 20
  *                  pages each, https links Tray can download), and optionally pages: [{ n, url }],
- *                  each page as its own PDF, for reading a table page again with tables on;
+ *                  each page as its own PDF, for reading a table page again with tables on, and
+ *                  sections: the sections and fields an admin defined in the app (none: the
+ *                  built-in list);
  *   contract_status  { job_id } reads back what CON-P left in account storage under
  *                  contract_review:<job_id> when it finished: the link to the review file, or
  *                  { ok: false, pending: true } while it is still reading;
@@ -39,6 +41,9 @@ exports.read = function (t) {
     else if (!/\.pdf$/i.test(fname)) { why = 'file_name must be the PDF\'s name, ending .pdf'; }
     else if (!parts.length || parts.length > 200) { why = 'parts must list 1 to 200 parts'; }
     else if (badPart) { why = 'each part needs an https url, a first_page and a page_count of 1 to 20'; }
+    else if (!Array.isArray(b.sections || []) || (b.sections || []).length > 20 || (b.sections || []).some(function (s) {
+      return !s || typeof s !== 'object' || !/^[a-z][a-z0-9_]{1,39}$/.test(String(s.id || '')) || !Array.isArray(s.fields) || !s.fields.length || s.fields.length > 60;
+    })) { why = 'sections must list at most 20 sections, each with an id and 1 to 60 fields'; }
     else {
       // Each page as its own PDF, optional: CON-P reads a table page again from it. Bad entries
       // are dropped; more than 400 are not taken (a page past that is read from its text only).
@@ -48,7 +53,8 @@ exports.read = function (t) {
       out = { job_id: jobId, file_name: fname.slice(0, 200),
         // ocr_url: the part's saved reading from an earlier read, used instead of Merlin IDP.
         parts: parts.map(function (p) { return { url: String(p.url), first_page: p.first_page, page_count: p.page_count, ocr_url: https(p.ocr_url) }; }),
-        pages: pages };
+        pages: pages,
+        sections: Array.isArray(b.sections) ? b.sections : [] };
     }
   }
 

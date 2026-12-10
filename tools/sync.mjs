@@ -3,7 +3,10 @@
 // import anything, so:
 //   1. the section and field list in lib/fields.ts is copied into CON-P's grouping step
 //      (tray/CON-P.group-step.js, between "FIELDS BEGIN" and "FIELDS END");
-//   2. CON-EXTRACT's field check (tray/CON-EXTRACT.check-step.js) is wrapped as a module,
+//   2. each section's page description is copied into CON-READ's layout step
+//      (tray/CON-READ.layout-step.js, between "SORT BEGIN" and "SORT END"), the list its sorting
+//      prompt shows when the app sends none;
+//   3. CON-EXTRACT's field check (tray/CON-EXTRACT.check-step.js) is wrapped as a module,
 //      lib/check-step.gen.ts, which the app uses to check a reviewer's corrections the same way.
 // tests/fields.test.ts fails if either is out of date. Run after changing lib/fields.ts or the
 // check step, then put the changed steps into Tray and run tools/update-kit.mjs.
@@ -26,7 +29,8 @@ const head = src.slice(0, src.indexOf("\n", begin) + 1);
 const lines = ["var SECTIONS = ["];
 SECTIONS.forEach((s, i) => {
   const { fields, ...rest } = s;
-  lines.push(`  { id: ${q(rest.id)}, label: ${q(rest.label)}, repeat: ${rest.repeat}, hint: ${q(rest.hint)}, fields: [`);
+  const flags = ["opening", "tables"].filter((k) => rest[k]).map((k) => `, ${k}: true`).join("") + (rest.cues ? `, cues: ${js(rest.cues)}` : "");
+  lines.push(`  { id: ${q(rest.id)}, label: ${q(rest.label)}, repeat: ${rest.repeat}${flags}, hint: ${q(rest.hint)}, sort: ${q(rest.sort)}, fields: [`);
   fields.forEach((f, j) => lines.push(`    ${js(f)}${j < fields.length - 1 ? "," : ""}`));
   lines.push(`  ] }${i < SECTIONS.length - 1 ? "," : ""}`);
 });
@@ -34,6 +38,15 @@ lines.push("];");
 const out = head + lines.join("\n") + "\n" + src.slice(end);
 if (out.includes("{$.")) throw new Error("the field list contains {$. , which Tray would try to fill in");
 writeFileSync(file, out);
+// 2. each section's page description into CON-READ's layout step (its sorting prompt's list).
+const layoutFile = join(root, "tray", "CON-READ.layout-step.js");
+const lsrc = readFileSync(layoutFile, "utf8");
+const lb = lsrc.indexOf("// SORT BEGIN"), le = lsrc.indexOf("// SORT END");
+if (lb === -1 || le === -1) throw new Error("no SORT BEGIN / SORT END block in " + layoutFile);
+const sortLines = ["var SORT = ["].concat(SECTIONS.map((s, i) => `  { id: ${q(s.id)}, sort: ${q(s.sort)} }${i < SECTIONS.length - 1 ? "," : ""}`), ["];"]);
+const lout = lsrc.slice(0, lsrc.indexOf("\n", lb) + 1) + sortLines.join("\n") + "\n" + lsrc.slice(le);
+if (lout.includes("{$.")) throw new Error("a page description contains {$. , which Tray would try to fill in");
+writeFileSync(layoutFile, lout);
 const step = readFileSync(join(root, "tray", "CON-EXTRACT.check-step.js"), "utf8");
 writeFileSync(join(root, "lib", "check-step.gen.ts"), wrapStep(step));
 console.log(`wrote ${SECTIONS.length} sections, ${SECTIONS.reduce((n, s) => n + s.fields.length, 0)} fields into ${file}, and lib/check-step.gen.ts`);

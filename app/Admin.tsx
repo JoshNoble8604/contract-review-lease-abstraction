@@ -3,11 +3,13 @@ import { getJson, postJson } from "./api";
 import type { Job } from "@project/lib/jobs";
 import { ROLE_TEXT, type PolicyDoc, type Role } from "@project/lib/policy";
 import type { AppAccess } from "@project/lib/appAccess";
+import Schema from "./Schema";
 
 // Admin controls: who may open, correct, approve and delete contracts, whether a second person
 // must approve, and how long decided contracts are kept. Modeled on an approval
 // policy page. Every saved version is kept and never edited; this page only edits a draft and
-// sends it, and the server decides whether it may be saved.
+// sends it, and the server decides whether it may be saved. The second page, Sections and
+// fields, defines what a lease abstract holds (app/Schema.tsx).
 
 type HistoryEntry = { version: number; saved_by: string; saved_at: string; note: string; changes: string[] };
 type View = {
@@ -33,6 +35,7 @@ function peopleOf(p: PolicyDoc): Person[] {
 }
 
 export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack: () => void; onChanged: () => void }) {
+  const [page, setPage] = useState<"people" | "fields">("people");
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
@@ -137,7 +140,7 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
           <h1>Admin controls</h1>
           {view && <span className={`chip ${view.you.role || "none"}`}>You: {roleName(view.you.role)}{view.you.settings_admin ? " · settings admin" : ""}</span>}
         </div>
-        {view && (
+        {view && page === "people" && (
           <p className="muted small">
             {view.source === "settings"
               ? "Nothing saved here yet: admins come from the project settings and anyone signed in may review."
@@ -146,6 +149,12 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
         )}
       </div>
 
+      <nav className="tabs" aria-label="Admin pages">
+        <button className={page === "people" ? "active" : ""} onClick={() => setPage("people")}>People and rules</button>
+        <button className={page === "fields" ? "active" : ""} onClick={() => setPage("fields")}>Sections and fields</button>
+      </nav>
+
+      {page === "fields" ? <Schema onSaved={onChanged} /> : <>
       {error && <div className="banner error" role="alert">{error}</div>}
       {view && !view.ok && (
         <div className="banner error" role="alert">
@@ -329,6 +338,7 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
           )}
         </>
       )}
+      </>}
     </main>
   );
 }

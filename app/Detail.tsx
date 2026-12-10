@@ -10,7 +10,7 @@ import type { Review } from "@project/lib/types";
 import type { PageWords } from "@project/lib/locate";
 import { applyDecisions, docTypeOf, emptyDecisions, mergeEdit, openFlags, type Decisions, type SectionEdit, type Shown, type ShownField } from "@project/lib/abstract";
 import { abstractBlocks } from "@project/lib/export";
-import { SECTIONS, type FieldDef } from "@project/lib/fields";
+import { SECTIONS, type FieldDef, type SectionDef } from "@project/lib/fields";
 import { numbersIn, toDate } from "@project/lib/verify";
 
 // One contract: the PDF as received on the left, the lease abstract on the right, section by
@@ -19,8 +19,8 @@ import { numbersIn, toDate } from "@project/lib/verify";
 // around it, adds or takes out a rent period or option, and confirms a section. Saving keeps the
 // read beside every change, with who made it and when.
 
-type Loaded = { job: Job; review: Review | null; decisions: Decisions };
-const SECTION_LABEL = Object.fromEntries(SECTIONS.map((x) => [x.id, x.label]));
+// sections: the sections and fields the contract was read with (an admin's version, or the built-in list).
+type Loaded = { job: Job; review: Review | null; decisions: Decisions; sections?: SectionDef[] };
 
 /** The words whose centre falls inside a box, in the order they were read. */
 function wordsIn(words: PageWords | null, box: FieldBox): string {
@@ -150,7 +150,9 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
     return { ...saved, sections, pages: { ...saved.pages, ...pageEdits } };
   }, [saved, edits, pageEdits]);
   const reviewWithWords = useMemo(() => (review ? { ...review, words: words ?? undefined } as Review : null), [review, words]);
-  const shown: Shown[] = useMemo(() => (reviewWithWords ? applyDecisions(reviewWithWords, merged) : []), [reviewWithWords, merged]);
+  const defs: SectionDef[] = data?.sections?.length ? data.sections : SECTIONS;
+  const sectionLabel = useMemo(() => Object.fromEntries(defs.map((x) => [x.id, x.label])) as Record<string, string>, [defs]);
+  const shown: Shown[] = useMemo(() => (reviewWithWords ? applyDecisions(reviewWithWords, merged, defs) : []), [reviewWithWords, merged, defs]);
   const flags = useMemo(() => (review ? openFlags(review, merged) : []), [review, merged]);
   const decided = saved.state;
   const locked = !!decided || busy;
@@ -195,7 +197,7 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
   function draw(box: FieldBox) {
     if (!active || locked || active.startsWith("page:")) return;
     const { sid, fid, k } = parseKey(active);
-    const def = SECTIONS.find((x) => x.id === sid)?.fields.find((f) => f.key === k);
+    const def = defs.find((x) => x.id === sid)?.fields.find((f) => f.key === k);
     if (!def) return;
     const text = wordsIn(words, box);
     const boxes = { [fid]: box };
@@ -341,7 +343,7 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
                       <tr key={p.n} onClick={() => showPage(p.n)}>
                         <td className="num">{p.n}</td>
                         <td>{p.heading ?? ""}</td>
-                        <td>{flag ? <span className="why red">To check</span> : p.sections.map((x) => SECTION_LABEL[x] ?? x).join(", ") || "—"}</td>
+                        <td>{flag ? <span className="why red">To check</span> : p.sections.map((x) => sectionLabel[x] ?? x).join(", ") || "—"}</td>
                       </tr>
                     );
                   })}

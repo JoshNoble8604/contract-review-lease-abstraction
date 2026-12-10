@@ -14,14 +14,7 @@ You sort the pages of a commercial property contract (a lease, or an amendment, 
 }
 
 The sections:
-- "parties": names the landlord or the tenant as parties (the opening paragraph, a basic lease information or summary page, the notices clause with addresses, the signature page)
-- "premises": describes the premises: its address, unit, shopping centre or building, or states its floor area (also when the area is stated in an additional or special provision)
-- "term": states when the term commences or expires, or how long it is (including a schedule item such as "Item 4 Lease term: 5 years from ...")
-- "rent": states the base or minimum rent, a rent schedule, when or how rent is paid, rent increases, or a rent-free period, rent abatement or rent concession
-- "renewal": grants an option to renew or extend the term
-- "deposit": requires a security deposit, bond or bank guarantee
-- "subletting": restricts or permits assigning the lease or subletting the premises
-- "holdover": deals with the tenant staying on after the term ends
+{$.steps.script-1.result.sections_text}
 
 Rules:
 - A page can belong to several sections: a basic lease information, summary, schedule or particulars page often states parties, premises, term, rent and deposit together, as numbered items ("Item 1 ... Item 9 ..."). Read every item on such a page and list every section any item states terms for.

@@ -4,7 +4,8 @@ import { requireCan } from "../lib/access";
 import { correctors } from "../lib/policy";
 import { ID_RE, StoreBusy, hasDecisions, jobKey, readFile, saveJob, type Job } from "../lib/jobs";
 import { applyDecisions, emptyDecisions, openFlags, type Decisions, type SectionEdit, docTypeOf, mergeEdit } from "../lib/abstract";
-import { SECTION_IDS } from "../lib/fields";
+import { SECTION_ID_RE } from "../lib/schema";
+import { schemaVersion } from "../lib/schemaStore";
 import { store } from "../lib/store";
 
 // A reviewer's decision on a contract: their changes to sections (values corrected, words picked or
@@ -27,7 +28,7 @@ const edit = z.object({
 
 export const input = z.object({
   id: z.string().regex(ID_RE),
-  sections: z.record(z.enum(SECTION_IDS as [string, ...string[]]), edit).default({}),
+  sections: z.record(z.string().regex(SECTION_ID_RE), edit).default({}),
   pages: z.record(z.string().regex(/^\d{1,5}$/), z.enum(["checked"])).default({}),
   decision: z.enum(["save", "approve", "reject", "reopen"]).default("save"),
   note: z.string().max(1000).default(""),
@@ -63,6 +64,11 @@ export default defineFunction<typeof input>(async (ctx) => {
   }
   if (d.state && decision !== "reopen") ctx.error(409, `This contract is already ${d.state}. Reopen it to change it.`);
 
+  // The sections the contract was read with; a change to any other is refused.
+  const schema = await schemaVersion(ctx, job!.schema_version);
+  const unknown = Object.keys(ctx.input.sections).filter((sid) => !schema.sections.some((s) => s.id === sid));
+  if (unknown.length) ctx.error(400, `This contract has no section ${unknown.join(", ")}.`);
+
   // Merge: a value, quote or box sent replaces the reviewer's earlier one for that field.
   const changed: string[] = [];
   for (const [sid, e] of Object.entries(ctx.input.sections) as [string, SectionEdit][]) {
@@ -85,7 +91,7 @@ export default defineFunction<typeof input>(async (ctx) => {
   if (decision === "reject") d.state = "rejected";
   if (decision === "reopen") d.state = null;
 
-  const shown = applyDecisions(review, d);
+  const shown = applyDecisions(review, d, schema.sections);
   const flagsOpen = openFlags(review, d).length;
   const sectionsOpen = shown.filter((s) => s.open).length;
   if (decision === "approve" && (sectionsOpen || flagsOpen)) {

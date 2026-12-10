@@ -38,7 +38,17 @@ export type FieldDef = {
   inferable?: boolean;
   derived?: string;
 };
-export type SectionDef = { id: string; label: string; repeat: boolean; hint: string; fields: FieldDef[] };
+/** A section of the abstract.
+ *  sort     what a page states for it to be sorted into it (one line of CON-READ's sorting prompt).
+ *  hint     where in a document the section is, for the model filling it in (CON-EXTRACT).
+ *  cues     extra words or phrases that point a page to it, besides CON-READ's own patterns for the
+ *           built-in sections: a section the model tagged no page with is read from these pages.
+ *  opening  also read the document's first two pages and its signature pages (the parties).
+ *  tables   a page of it laid out as a table is read again with Merlin IDP's tables on. */
+export type SectionDef = {
+  id: string; label: string; repeat: boolean; hint: string; sort: string; fields: FieldDef[];
+  cues?: string[]; opening?: boolean; tables?: boolean;
+};
 
 /** The version of the field meanings below. A review read under an older version (CON-P writes
  *  fields_version on every review) has the fields whose meaning changed since held for a person
@@ -60,7 +70,8 @@ const CURRENCIES = ["USD", "CAD", "AUD", "NZD", "GBP", "EUR", "JPY", "CNY", "Oth
 
 export const SECTIONS: SectionDef[] = [
   {
-    id: "parties", label: "Document and parties", repeat: false,
+    id: "parties", label: "Document and parties", repeat: false, opening: true,
+    sort: "names the landlord or the tenant as parties (the opening paragraph, a basic lease information or summary page, the notices clause with addresses, the signature page)",
     hint: "the opening paragraph, any basic lease information or summary page, the notices clause and the signature page",
     fields: [
       { key: "document_type", label: "Document type", kind: "enum", required: true, hint: "what this document is",
@@ -80,6 +91,7 @@ export const SECTIONS: SectionDef[] = [
   },
   {
     id: "premises", label: "Premises", repeat: false,
+    sort: "describes the premises: its address, unit, shopping centre or building, or states its floor area (also when the area is stated in an additional or special provision)",
     hint: "the description of the premises: its address, shopping centre or building, and floor area",
     fields: [
       { key: "located_in", label: "Located in (centre or building)", kind: "text", tango: ["Address & Other Info", "Located In"], hint: "the shopping centre, mall or building the premises are in" },
@@ -96,7 +108,8 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: "term", label: "Term", repeat: false,
+    id: "term", label: "Term", repeat: false, tables: true,
+    sort: "states when the term commences or expires, or how long it is (including a schedule item such as \"Item 4 Lease term: 5 years from ...\")",
     hint: "the term of the lease: when it starts, when it ends and how long it runs",
     fields: [
       { key: "commencement_date", label: "Commencement date", kind: "date", required: true, tango: ["Basic Info", "Rent Commencement"], hint: "the date the term (or rent) commences" },
@@ -105,7 +118,8 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: "rent", label: "Base rent", repeat: true,
+    id: "rent", label: "Base rent", repeat: true, tables: true,
+    sort: "states the base or minimum rent, a rent schedule, when or how rent is paid, rent increases, or a rent-free period, rent abatement or rent concession",
     hint: "the base or minimum rent: one row per period of the rent schedule",
     fields: [
       { key: "effective_from", label: "From", kind: "date", tango: ["Recurring", "Effective From"], hint: "the first day of this rent period: the day this rent starts to be payable; when the lease gives a rent-free period at the start, the first period starts when that period ends" },
@@ -119,7 +133,8 @@ export const SECTIONS: SectionDef[] = [
     ],
   },
   {
-    id: "renewal", label: "Renewal options", repeat: true,
+    id: "renewal", label: "Renewal options", repeat: true, tables: true,
+    sort: "grants an option to renew or extend the term",
     hint: "any option to renew or extend the term: one row per option",
     fields: [
       { key: "start_date", label: "Option term start", kind: "date", tango: ["Options and Terms", "Start Date"], hint: "when this renewal term would start: a renewal date printed in the document for this option, exactly as printed; work it out only when none is printed", derived: "the day after the term (or the previous option's term) ends" },
@@ -138,6 +153,7 @@ export const SECTIONS: SectionDef[] = [
   },
   {
     id: "deposit", label: "Security deposit", repeat: false,
+    sort: "requires a security deposit, bond or bank guarantee",
     hint: "any security deposit, bond or bank guarantee",
     fields: [
       { key: "total_amount", label: "Amount", kind: "money", tango: ["Tracking Worksheets (Security Deposit)", "Total Amount"], hint: "the amount of the deposit" },
@@ -149,6 +165,7 @@ export const SECTIONS: SectionDef[] = [
   },
   {
     id: "subletting", label: "Subletting and assignment", repeat: false,
+    sort: "restricts or permits assigning the lease or subletting the premises",
     hint: "the clause on assigning the lease or subletting the premises",
     fields: [
       { key: "in_lease", label: "Clause in the document", kind: "yesno", tango: ["Clauses (Subletting)", "Exists in Lease"], hint: "whether the document has a subletting or assignment clause" },
@@ -158,6 +175,7 @@ export const SECTIONS: SectionDef[] = [
   },
   {
     id: "holdover", label: "Holdover", repeat: false,
+    sort: "deals with the tenant staying on after the term ends",
     hint: "the clause on the tenant staying on after the term ends",
     fields: [
       { key: "in_lease", label: "Clause in the document", kind: "yesno", tango: ["Clauses (Holdover)", "Exists in Lease"], hint: "whether the document has a holdover clause" },

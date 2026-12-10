@@ -81,12 +81,19 @@ administrator has improved the app's rules.
 - Scans are read by OCR, so handwriting and very poor scans may need more correcting.
 - One PDF can be up to 100 MB.
 
+## Changing what is read
+
+An admin can add a section (for example a permitted-use clause) or a field, change what a field
+means, or take one out, in **Admin controls › Sections and fields**. Contracts read afterwards use
+the new version. A contract read before keeps the fields it was read with: choose **Read it again**
+to apply the new ones. That reuses the pages already read, so it costs nothing extra.
+
 ## Who can do what
 
 | Role | Can |
 |---|---|
 | Reviewer | upload, check and correct, save, read again |
 | Approver | everything a reviewer can, and approve, reject or reopen |
-| Admin | everything, delete contracts, and manage people in **Admin controls** |
+| Admin | everything, delete contracts, manage people in **Admin controls**, and define the sections and fields a lease abstract holds (**Admin controls › Sections and fields**) |
 
 Ask an admin if you cannot open the app or need a different role.

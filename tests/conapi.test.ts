@@ -12,7 +12,7 @@ describe("CON-API reads the request", () => {
   it("contract: a well-formed contract job starts CON-P", () => {
     const r = step.step({ t: { body: { action: "contract", job_id: "20261204-abc123", file_name: "Lease.pdf", parts: [part] } } });
     expect(r.action).toBe("contract");
-    expect(r.record_input).toEqual({ job_id: "20261204-abc123", file_name: "Lease.pdf", parts: [{ ...part, ocr_url: "" }], pages: [] });
+    expect(r.record_input).toEqual({ job_id: "20261204-abc123", file_name: "Lease.pdf", parts: [{ ...part, ocr_url: "" }], pages: [], sections: [] });
   });
 
   it("contract: passes on a part's and a page's saved reading, and only an https link", () => {

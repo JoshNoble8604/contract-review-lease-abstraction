@@ -143,12 +143,15 @@ function setWorked(row, key, value, how) {
 
 function derive(sections) {
   function sec(id) { return sections.filter(function (s) { return s.section === id; })[0]; }
+  // A value is worked out only into a field the section defines: an admin may have taken one out.
+  function defines(s, key) { return !s || !s.fields || s.fields.some(function (f) { return f.key === key; }); }
+  function put(s) { return function (row, key, value, how) { return defines(s, key) && setWorked(row, key, value, how); }; }
   var changed = {};
   var term = sec('term'), t0 = term && term.rows && term.rows[0];
   if (t0 && good(t0.commencement_date) && good(t0.term_length)) {
     var len = lengthOf(t0.term_length.value);
     var start = parseIso(t0.commencement_date.value);
-    if (len && start && setWorked(t0, 'expiration_date', isoOf(addDays(shift(start, len, 1), -1)),
+    if (len && start && put(term)(t0, 'expiration_date', isoOf(addDays(shift(start, len, 1), -1)),
       'commencement ' + t0.commencement_date.value + ' plus ' + len.n + ' ' + len.unit + ', less a day')) { changed.term = true; }
   }
   var expiry = t0 && good(t0.expiration_date) ? t0.expiration_date.value : null;
@@ -165,13 +168,13 @@ function derive(sections) {
       // nothing worked out from the order of the periods
     } else if (next && good(next.effective_from)) {
       var d = parseIso(next.effective_from.value);
-      if (d && setWorked(row, 'effective_to', isoOf(addDays(d, -1)), 'the day before the next period starts (' + next.effective_from.value + ')')) { changed.rent = true; }
+      if (d && put(rent)(row, 'effective_to', isoOf(addDays(d, -1)), 'the day before the next period starts (' + next.effective_from.value + ')')) { changed.rent = true; }
     } else if (!next && expiry) {
-      if (setWorked(row, 'effective_to', expiry, 'the last period ends with the term (' + expiry + ')')) { changed.rent = true; }
+      if (put(rent)(row, 'effective_to', expiry, 'the last period ends with the term (' + expiry + ')')) { changed.rent = true; }
     }
     if (good(row.annual_amount) && good(row.frequency) && PER_YEAR[row.frequency.value]) {
       var per = (Number(row.annual_amount.value) / PER_YEAR[row.frequency.value]).toFixed(2);
-      if (setWorked(row, 'period_amount', per, row.annual_amount.value + ' a year, ' + row.frequency.value.toLowerCase())) { changed.rent = true; }
+      if (put(rent)(row, 'period_amount', per, row.annual_amount.value + ' a year, ' + row.frequency.value.toLowerCase())) { changed.rent = true; }
     }
   });
 
@@ -180,17 +183,17 @@ function derive(sections) {
     var end = prevEnd ? parseIso(prevEnd) : null;
     if (end) {
       var startOpt = addDays(end, 1);
-      if (setWorked(row, 'start_date', isoOf(startOpt), 'the day after ' + prevEnd)) { changed.renewal = true; }
+      if (put(renewal)(row, 'start_date', isoOf(startOpt), 'the day after ' + prevEnd)) { changed.renewal = true; }
       var unit = good(row.option_uom) ? unitOf(row.option_uom.value) : null;
       var opens = good(row.notice_type) && (row.notice_type.value === 'Earliest' || row.notice_type.value === 'Window');
       if (good(row.notice_period) && unit && opens) {
         var notice = { n: Number(row.notice_period.value), unit: unit };
-        if (notice.n > 0 && setWorked(row, 'first_notice', isoOf(shift(end, notice, -1)), prevEnd + ' less ' + notice.n + ' ' + unit)) { changed.renewal = true; }
+        if (notice.n > 0 && put(renewal)(row, 'first_notice', isoOf(shift(end, notice, -1)), prevEnd + ' less ' + notice.n + ' ' + unit)) { changed.renewal = true; }
       }
     }
     var ol = good(row.option_length) ? lengthOf(row.option_length.value) : null;
     var s0 = good(row.start_date) ? parseIso(row.start_date.value) : null;
-    if (ol && s0 && setWorked(row, 'end_date', isoOf(addDays(shift(s0, ol, 1), -1)), row.start_date.value + ' plus ' + ol.n + ' ' + ol.unit + ', less a day')) { changed.renewal = true; }
+    if (ol && s0 && put(renewal)(row, 'end_date', isoOf(addDays(shift(s0, ol, 1), -1)), row.start_date.value + ' plus ' + ol.n + ' ' + ol.unit + ', less a day')) { changed.renewal = true; }
     prevEnd = good(row.end_date) ? row.end_date.value : null;
   });
 
@@ -202,6 +205,7 @@ function derive(sections) {
   if (local) {
     ['rent', 'deposit'].forEach(function (id) {
       var s = sec(id);
+      if (!defines(s, 'currency')) { return; }
       ((s && s.rows) || []).forEach(function (row) {
         var c = row.currency;
         if (c && !c.empty && !c.inferred) { return; }
