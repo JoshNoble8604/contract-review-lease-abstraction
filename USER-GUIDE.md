@@ -37,6 +37,7 @@ them depends on, the worked-out value is put back in front of you.
 | In progress | Still being read |
 | Approved / Rejected | Decided |
 | Failed | The read did not finish. Open it and press **Read it again** |
+| To check | Finished reads nobody has compared with the page yet (see Checking the read) |
 
 The tiles at the top count the same things. A banner at the top shows anything that needs
 attention, such as a failed read.
@@ -83,11 +84,31 @@ administrator has improved the app's rules.
 - Scans are read by OCR, so handwriting and very poor scans may need more correcting.
 - One PDF can be up to 100 MB.
 
+## Checking the read (measuring accuracy)
+
+**Check the read** (on any finished contract, or every contract in the **To check** tab) shows each
+value as the AI read it, whatever has been decided. Correct what the page says differently, clear a
+value the page does not state, then **Save check** (**Save and next** in the To check tab). A check
+changes nothing on the contract; it is how **Metrics** measures accuracy, including on contracts
+nothing held for review.
+
+## Metrics
+
+**Metrics** shows how the reading is doing over the last 30 or 90 days: the share of contracts
+read with nothing held, values right as read, which fields people correct most, why contracts were
+held, week by week and by document type.
+
 ## Changing what is read
 
-An admin can add a section (for example a permitted-use clause) or a field, change what a field
-means, or take one out, in **Admin controls › Sections and fields**. Contracts read afterwards use
-the new version. A contract read before keeps the fields it was read with: choose **Read it again**
+On the **Fields** page an admin can:
+
+- give a built-in field the name your team uses, or add guidance on where your contracts state it
+  (what the AI is already told is shown in grey and kept);
+- hide a built-in field nothing needs (not one a lease must state or a worked-out date uses);
+- add fields of their own (text, number, date, amount, yes or no, or a clause), in a built-in
+  section or a section of their own, such as permitted use.
+
+Contracts read afterwards use the new version. A contract read before keeps the fields it was read with: choose **Read it again**
 to apply the new ones. That reuses the pages already read, so it costs nothing extra.
 
 ## Who can do what
@@ -96,6 +117,6 @@ to apply the new ones. That reuses the pages already read, so it costs nothing e
 |---|---|
 | Reviewer | upload, check and correct, save, read again |
 | Approver | everything a reviewer can, and approve, reject or reopen |
-| Admin | everything, delete contracts, manage people in **Admin controls**, and define the sections and fields a lease abstract holds (**Admin controls › Sections and fields**) |
+| Admin | everything, delete contracts, manage people in **Approval policy**, change the **Fields**, and see the audit log (on the Approval policy page) |
 
 Ask an admin if you cannot open the app or need a different role.

@@ -28,9 +28,10 @@ flowchart LR
 ## What it abstracts
 
 The "In Document" fields of the Tango lease data points: the set the proof of concept's answer
-key covered, built in as `lib/fields.ts`. Each field names its Tango tab and field. Admins can add,
-change or remove sections and fields in the app (**Admin controls › Sections and fields**), without
-touching code; each saved version is kept, and a contract is read again with it at no OCR cost.
+key covered, built in as `lib/fields.ts`. Each field names its Tango tab and field. Admins rename fields,
+add guidance, hide fields nothing needs, and add fields and sections of their own on the app's
+**Fields** page, without touching code; the built-in fields stay as built. Each saved version is
+kept, and a contract is read again with it at no OCR cost.
 
 | Section | Fields |
 |---|---|
@@ -70,13 +71,13 @@ and is not asked for the rest.
    abstract and the Tango CSV (one line per field, under its Tango tab and field name, with page
    and status) download from the contract.
 
-## People and permissions (Admin controls)
+## People and permissions (Approval policy)
 
 | Role | May |
 |------|-----|
 | Reviewer | open contracts, upload, correct and save, read a file again |
 | Approver | everything a reviewer does, and approve, reject or reopen |
-| Admin | everything, delete contracts, change Admin controls |
+| Admin | everything, delete contracts, change Approval policy |
 
 Optionally a second person approves, decided contracts can be deleted
 after a set number of days, every save is kept with who, when and what changed, and the admins in

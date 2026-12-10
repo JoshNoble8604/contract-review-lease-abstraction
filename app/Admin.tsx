@@ -3,13 +3,12 @@ import { getJson, postJson } from "./api";
 import type { Job } from "@project/lib/jobs";
 import { ROLE_TEXT, type PolicyDoc, type Role } from "@project/lib/policy";
 import type { AppAccess } from "@project/lib/appAccess";
-import Schema from "./Schema";
+import AuditLog from "./AuditLog";
 
-// Admin controls: who may open, correct, approve and delete contracts, whether a second person
-// must approve, and how long decided contracts are kept. Modeled on an approval
-// policy page. Every saved version is kept and never edited; this page only edits a draft and
-// sends it, and the server decides whether it may be saved. The second page, Sections and
-// fields, defines what a lease abstract holds (app/Schema.tsx).
+// Approval policy: who may open, correct, approve and delete contracts, whether a second person
+// must approve, and how long decided contracts are kept.
+// Every saved version is kept and never edited; this page only edits a draft and sends it, and the
+// server decides whether it may be saved. What a lease abstract holds is on the Fields page.
 
 type HistoryEntry = { version: number; saved_by: string; saved_at: string; note: string; changes: string[] };
 type View = {
@@ -35,7 +34,6 @@ function peopleOf(p: PolicyDoc): Person[] {
 }
 
 export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack: () => void; onChanged: () => void }) {
-  const [page, setPage] = useState<"people" | "fields">("people");
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [people, setPeople] = useState<Person[]>([]);
@@ -137,10 +135,10 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
       <div className="policy-head">
         <button className="link" onClick={onBack}>← Back to the queue</button>
         <div className="policy-title">
-          <h1>Admin controls</h1>
+          <h1>Approval policy</h1>
           {view && <span className={`chip ${view.you.role || "none"}`}>You: {roleName(view.you.role)}{view.you.settings_admin ? " · settings admin" : ""}</span>}
         </div>
-        {view && page === "people" && (
+        {view && (
           <p className="muted small">
             {view.source === "settings"
               ? "Nothing saved here yet: admins come from the project settings and nobody else has access until an admin names reviewers and approvers here."
@@ -149,12 +147,6 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
         )}
       </div>
 
-      <nav className="tabs" aria-label="Admin pages">
-        <button className={page === "people" ? "active" : ""} onClick={() => setPage("people")}>People and rules</button>
-        <button className={page === "fields" ? "active" : ""} onClick={() => setPage("fields")}>Sections and fields</button>
-      </nav>
-
-      {page === "fields" ? <Schema onSaved={onChanged} /> : <>
       {error && <div className="banner error" role="alert">{error}</div>}
       {view && !view.ok && (
         <div className="banner error" role="alert">
@@ -333,12 +325,12 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
                   </tbody>
                 </table>
               ) : <p className="muted">No versions saved yet.</p>}
-              <p className="muted small">Each version is kept as saved and never edited. Refused actions and every save are in the app's logs.</p>
+              <p className="muted small">Each version is kept as saved and never edited. Every save and every refused request is in the audit log below.</p>
             </section>
           )}
+          {editable && <AuditLog names={view.policy.names ?? {}} files={Object.fromEntries(jobs.map((j) => [j.id, j.file_name]))} />}
         </>
       )}
-      </>}
     </main>
   );
 }

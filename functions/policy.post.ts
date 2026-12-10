@@ -1,4 +1,5 @@
 import { defineFunction } from "@trayai/helix-sdk";
+import { audit, refuse } from "../lib/events";
 import { z } from "zod";
 import { requireCan } from "../lib/access";
 import {
@@ -28,14 +29,15 @@ export const input = z.object({
 
 export default defineFunction<typeof input>(async (ctx) => {
   const { user, policy: current } = await requireCan(ctx, "admin");
+  const no = (status: number, message: string) => refuse(ctx, { by: user, action: "policy.save", target: "policy" }, status, message);
   if (current.version !== ctx.input.expect_version) {
-    ctx.error(409, `Someone saved a new version (${current.version}) since you opened this page. Reload to see it.`);
+    await no(409, `Someone saved a new version (${current.version}) since you opened this page. Reload to see it.`);
   }
   const draft = normalise(ctx.input.policy);
   const why = refuseSave(draft, user, ctx.config);
-  if (why) ctx.error(400, why);
+  if (why) await no(400, why);
   const changes = changesBetween(current.policy, draft);
-  if (!changes.length && current.source === "saved" && current.ok) ctx.error(400, "Nothing has changed.");
+  if (!changes.length && current.source === "saved" && current.ok) await no(400, "Nothing has changed.");
   const record: PolicyRecord = { version: current.version + 1, policy: draft, saved_by: user, saved_at: new Date().toISOString(), note: ctx.input.note, changes };
   const kv = ctx.kv();
   // The KV record is what is enforced, so it is written first; a failure here saves nothing.
@@ -45,7 +47,7 @@ export default defineFunction<typeof input>(async (ctx) => {
   const back = (await kv.getItem(POLICY_KEY).catch(() => null)) as PolicyRecord | null;
   if (!back || back.saved_at !== record.saved_at || back.saved_by !== record.saved_by) {
     ctx.log.warn("Admin controls save overtaken", { version: record.version, by: user });
-    ctx.error(409, "Someone else saved the controls at the same moment. Reload to see what is in force, then make your change again.");
+    await no(409, "Someone else saved the controls at the same moment. Reload to see what is in force, then make your change again.");
   }
   // The copies below are the record of what was saved; a failure is logged, not fatal, because
   // the controls themselves are already in force.
@@ -58,5 +60,6 @@ export default defineFunction<typeof input>(async (ctx) => {
     await kv.setItem(POLICY_HISTORY_KEY, history.slice(-200));
   } catch (e: any) { ctx.log.error("Admin history not updated", { version: record.version, error: String(e?.message ?? e) }); }
   ctx.log.info("Admin controls saved", { version: record.version, by: user, changes });
+  await audit(ctx, { by: user, action: "policy.save", target: "policy", detail: `version ${record.version}: ${changes.join("; ")}` });
   return { ok: true, message: `Saved as version ${record.version}.`, version: record.version };
 });

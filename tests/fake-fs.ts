@@ -9,6 +9,12 @@ export function fakeFs(files: Map<string, Buffer>) {
     writeFile: async (p: string, d: any) => { files.set(p, Buffer.from(d)); },
     mkdir: async () => undefined,
     rename: async (a: string, b: string) => { if (!files.has(a)) throw missing(a); files.set(b, files.get(a)!); files.delete(a); },
+    readdir: async (d: string) => {
+      const names = new Set<string>();
+      for (const k of files.keys()) if (k.startsWith(d + "/")) names.add(k.slice(d.length + 1).split("/")[0]);
+      if (!names.size) throw missing(d);
+      return [...names];
+    },
     rm: async (p: string) => { for (const k of [...files.keys()]) if (k === p || k.startsWith(p + "/")) files.delete(k); },
   } as any;
 }

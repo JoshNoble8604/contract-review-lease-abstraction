@@ -16,8 +16,15 @@ export const SCHEMA_KEY = "schema:current";
 export const SCHEMA_HISTORY_KEY = "schema:history";
 export const schemaPath = (version: number) => `schema/v${version}.json`;
 
-export type SchemaRecord = { version: number; sections: SectionDef[]; saved_by: string; saved_at: string; note: string; changes: string[] };
-export type SchemaHistoryEntry = Omit<SchemaRecord, "sections">;
+export type SchemaRecord = {
+  version: number; sections: SectionDef[]; saved_by: string; saved_at: string; note: string; changes: string[];
+  /** What the admin chose on the Fields page; sections is compiled from it. Absent on versions saved
+   *  before the Fields page (those held whole sections) and on the built-in list. */
+  settings?: FieldSettings;
+  /** Set only on the record currently in force when the saved one fails its check (fail closed). */
+  problem?: string;
+};
+export type SchemaHistoryEntry = Omit<SchemaRecord, "sections" | "settings" | "problem">;
 
 export const KINDS: Array<{ kind: Kind; label: string; help: string }> = [
   { kind: "text", label: "Text", help: "copied exactly as printed" },
@@ -152,15 +159,205 @@ export function schemaChanges(before: SectionDef[], after: SectionDef[]): string
   return out;
 }
 
-/** A stored record, checked again: a record that no longer passes is not used. */
+/** A stored record, checked again: a record that no longer passes is not used. A record saved from
+ *  the Fields page is rebuilt from its settings, so a built-in field can never be lost or changed by it. */
 export function readRecord(v: unknown): SchemaRecord | null {
   const r = v as SchemaRecord | null;
   if (!r || typeof r !== "object" || !(Number(r.version) >= 1)) return null;
+  const base = { version: Number(r.version), saved_by: str(r.saved_by), saved_at: str(r.saved_at), note: str(r.note), changes: Array.isArray(r.changes) ? r.changes.map(str) : [] };
+  if (r.settings) {
+    const { settings, problems } = normaliseSettings(r.settings);
+    if (problems.length) return null;
+    return { ...base, settings, sections: compileSettings(settings) };
+  }
   const { sections, problems } = normaliseSchema(r.sections);
   if (problems.length) return null;
-  return { version: Number(r.version), sections, saved_by: str(r.saved_by), saved_at: str(r.saved_at), note: str(r.note), changes: Array.isArray(r.changes) ? r.changes.map(str) : [] };
+  return { ...base, sections };
+}
+
+/** Why a stored record cannot be used, for the banner; "" when it can. */
+export function recordProblem(v: unknown): string {
+  const r = v as SchemaRecord | null;
+  if (!r || typeof r !== "object") return "the saved fields are unreadable";
+  if (!(Number(r.version) >= 1)) return "the version number is unreadable";
+  const problems = r.settings ? normaliseSettings(r.settings).problems : normaliseSchema(r.sections).problems;
+  return problems[0] ?? "";
 }
 
 /** The built-in list (lib/fields.ts), as version 0. Tidied the same way a saved version is, so the
  *  two compare field by field. */
 export const BUILT_IN: SchemaRecord = { version: 0, sections: normaliseSchema(SECTIONS).sections, saved_by: "", saved_at: "", note: "Built in", changes: [] };
+
+
+// ---------------------------------------------------------------------------------------------
+// The Fields page: the built-in sections and fields stay as they
+// are built, and an admin changes only what cannot break them.
+//  - A built-in field: a name to show it under, guidance added to what the AI is told (the built-in
+//    description is kept), and hidden, only when nothing needs it (not required, not worked out,
+//    not read by a worked-out rule).
+//  - Fields of their own, in a built-in section or a section of their own.
+//  - Sections of their own: a name and what a page about it states (that sorts the pages).
+// A field or section keeps its stored key once saved, so renaming it keeps the values read.
+
+export type FieldType = "text" | "number" | "date" | "money" | "yesno" | "clause";
+export const FIELD_TYPES: Array<{ type: FieldType; label: string }> = [
+  { type: "text", label: "Text" }, { type: "number", label: "Number" }, { type: "date", label: "Date" },
+  { type: "money", label: "Amount of money" }, { type: "yesno", label: "Yes or no" }, { type: "clause", label: "Clause (word for word)" },
+];
+export type CustomFieldDef = { key: string; label: string; section: string; type: FieldType; required: boolean; guide: string };
+export type CustomSectionDef = { id: string; label: string; about: string };
+export type BuiltinOverride = { label?: string; hidden?: boolean; guide?: string };
+export type FieldSettings = { fields: Record<string, BuiltinOverride>; custom: CustomFieldDef[]; sections: CustomSectionDef[] };
+export const EMPTY_SETTINGS: FieldSettings = { fields: {}, custom: [], sections: [] };
+export const MAX_CUSTOM = 24;
+export const MAX_CUSTOM_SECTIONS = 6;
+
+/** Built-in field keys a worked-out rule or check in CON-P reads (tray/CON-P.check-step.js); never
+ *  hidden. tests/schema.test.ts fails if the step reads a key missing here. */
+export const RULE_INPUTS = new Set(["document_type", "unit", "country", "commencement_date", "expiration_date", "term_length",
+  "effective_from", "effective_to", "annual_amount", "period_amount", "frequency", "currency", "start_date", "end_date",
+  "option_length", "option_uom", "notice_period", "notice_type", "first_notice"]);
+
+export type BuiltinRow = { id: string; section: string; section_label: string; key: string; label: string; hint: string; required: boolean; hideable: boolean };
+
+/** Every built-in field, as the Fields page lists it. id is "<section>.<key>". */
+export function builtinRows(): BuiltinRow[] {
+  return SECTIONS.flatMap((s) => s.fields.map((f) => ({
+    id: `${s.id}.${f.key}`, section: s.id, section_label: s.label, key: f.key, label: f.label, hint: f.hint,
+    required: !!f.required, hideable: !f.required && !f.derived && !RULE_INPUTS.has(f.key),
+  })));
+}
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "f_$1").slice(0, 40) || "field";
+function freshKey(label: string, taken: Set<string>): string {
+  let base = slug(label); if (base.length < 2) base = `${base}_x`;
+  let k = base, n = 2;
+  while (taken.has(k)) k = `${base.slice(0, 36)}_${n++}`;
+  taken.add(k);
+  return k;
+}
+
+/** An admin's settings, tidied, with keys given to new fields and sections, and what is wrong. */
+export function normaliseSettings(input: unknown): { settings: FieldSettings; problems: string[] } {
+  const problems: string[] = [];
+  const raw: any = input && typeof input === "object" ? input : {};
+  const rows = new Map(builtinRows().map((r) => [r.id, r]));
+
+  const fields: Record<string, BuiltinOverride> = {};
+  for (const [id, o] of Object.entries(raw.fields && typeof raw.fields === "object" ? raw.fields : {}) as Array<[string, any]>) {
+    const row = rows.get(id);
+    if (!row) { problems.push(`There is no built-in field "${id}".`); continue; }
+    const e: BuiltinOverride = {};
+    const label = str(o?.label), guide = str(o?.guide);
+    if (label) { if (label.length > 60) problems.push(`${row.label}: the name to show is longer than 60 characters.`); e.label = label; }
+    if (guide) { if (guide.length > 300) problems.push(`${row.label}: the guidance is longer than 300 characters.`); e.guide = guide; }
+    if (o?.hidden) { if (!row.hideable) problems.push(`${row.label} cannot be hidden: ${row.required ? "a lease must state it" : "a worked-out rule needs it"}.`); else e.hidden = true; }
+    if (Object.keys(e).length) fields[id] = e;
+  }
+
+  const sectionIds = new Set(SECTIONS.map((s) => s.id));
+  const rawSections: any[] = Array.isArray(raw.sections) ? raw.sections : [];
+  if (rawSections.length > MAX_CUSTOM_SECTIONS) problems.push(`At most ${MAX_CUSTOM_SECTIONS} sections of your own.`);
+  const sections: CustomSectionDef[] = rawSections.slice(0, MAX_CUSTOM_SECTIONS).map((rs, i) => {
+    const label = str(rs?.label), about = str(rs?.about);
+    const name = label || `Section ${i + 1}`;
+    if (!label) problems.push(`Give every section of your own a name.`);
+    else if (label.length > 60) problems.push(`${name}: the name is longer than 60 characters.`);
+    if (!about) problems.push(`${name}: say what a page about it states (this is how its pages are found).`);
+    else if (about.length > 400) problems.push(`${name}: what a page about it states is longer than 400 characters.`);
+    let id = str(rs?.id).toLowerCase();
+    if (id) {
+      if (!SECTION_ID_RE.test(id)) problems.push(`${name}: its stored name "${id}" is not valid.`);
+      else if (sectionIds.has(id)) problems.push(`Two sections have the stored name "${id}".`);
+      sectionIds.add(id);
+    } else id = freshKey(label || "section", sectionIds);
+    return { id, label, about };
+  });
+  const mine = new Set(sections.map((s) => s.id));
+
+  const rawCustom: any[] = Array.isArray(raw.custom) ? raw.custom : [];
+  if (rawCustom.length > MAX_CUSTOM) problems.push(`At most ${MAX_CUSTOM} fields of your own.`);
+  const takenBy = new Map<string, Set<string>>(SECTIONS.map((s) => [s.id, new Set(s.fields.map((f) => f.key))]));
+  const custom: CustomFieldDef[] = rawCustom.slice(0, MAX_CUSTOM).map((rf, i) => {
+    const label = str(rf?.label), guide = str(rf?.guide);
+    const name = label || `Field ${i + 1}`;
+    if (!label) problems.push("Give every field of your own a name.");
+    else if (label.length > 60) problems.push(`${name}: the name is longer than 60 characters.`);
+    if (guide.length > 300) problems.push(`${name}: where to find it is longer than 300 characters.`);
+    const section = str(rf?.section).toLowerCase();
+    if (!SECTIONS.some((s) => s.id === section) && !mine.has(section)) problems.push(`${name}: choose the section it belongs to.`);
+    const type = str(rf?.type) as FieldType;
+    if (!FIELD_TYPES.some((t) => t.type === type)) problems.push(`${name}: choose what kind of value it is.`);
+    if (!takenBy.has(section)) takenBy.set(section, new Set());
+    const taken = takenBy.get(section)!;
+    let key = str(rf?.key).toLowerCase();
+    if (key) {
+      if (!FIELD_KEY_RE.test(key)) problems.push(`${name}: its stored name "${key}" is not valid.`);
+      else if (taken.has(key)) problems.push(`${name}: another field in its section has the stored name "${key}".`);
+      taken.add(key);
+    } else key = freshKey(label || "field", taken);
+    return { key, label, section, type, required: !!rf?.required, guide };
+  });
+  for (const s of sections) if (!custom.some((c) => c.section === s.id)) problems.push(`${s.label || "A section of your own"}: add at least one field to it.`);
+
+  const settings: FieldSettings = { fields, custom, sections };
+  if (JSON.stringify(settings).includes("{$")) problems.push('"{$" cannot be used anywhere in a field or section.');
+  return { settings, problems: [...new Set(problems)] };
+}
+
+const KIND_OF: Record<FieldType, Kind> = { text: "text", number: "number", date: "date", money: "money", yesno: "yesno", clause: "clause" };
+
+/** The sections the pipeline reads, built from the built-in list and the settings. */
+export function compileSettings(settings: FieldSettings): SectionDef[] {
+  const field = (c: CustomFieldDef): FieldDef => {
+    const f: FieldDef = { key: c.key, label: c.label, kind: KIND_OF[c.type], hint: c.guide || c.label.toLowerCase() };
+    if (c.required) f.required = true;
+    return f;
+  };
+  const built = BUILT_IN.sections.map((s) => ({
+    ...s,
+    fields: [
+      ...s.fields.flatMap((f) => {
+        const o = settings.fields[`${s.id}.${f.key}`];
+        if (!o) return [f];
+        if (o.hidden) return [];
+        return [{ ...f, ...(o.label ? { label: o.label } : {}), ...(o.guide ? { hint: `${f.hint}. ${o.guide}` } : {}) }];
+      }),
+      ...settings.custom.filter((c) => c.section === s.id).map(field),
+    ],
+  }));
+  const own: SectionDef[] = settings.sections.map((s) => ({
+    id: s.id, label: s.label, repeat: false, hint: s.about, sort: s.about, fields: settings.custom.filter((c) => c.section === s.id).map(field),
+  }));
+  return [...built, ...own];
+}
+
+/** What changed between two settings, in words for the history. */
+export function settingsChanges(before: FieldSettings, after: FieldSettings): string[] {
+  const out: string[] = [];
+  const rows = new Map(builtinRows().map((r) => [r.id, r]));
+  const ids = new Set([...Object.keys(before.fields), ...Object.keys(after.fields)]);
+  for (const id of ids) {
+    const a = before.fields[id] ?? {}, b = after.fields[id] ?? {};
+    const name = rows.get(id)?.label ?? id;
+    if ((a.label ?? "") !== (b.label ?? "")) out.push(b.label ? `${name} shown as "${b.label}"` : `${name} shown under its own name again`);
+    if ((a.guide ?? "") !== (b.guide ?? "")) out.push(b.guide ? `guidance for ${name} changed` : `guidance for ${name} removed`);
+    if (!!a.hidden !== !!b.hidden) out.push(b.hidden ? `${name} hidden` : `${name} shown again`);
+  }
+  const bs = new Map(before.sections.map((s) => [s.id, s])), as = new Map(after.sections.map((s) => [s.id, s]));
+  for (const s of before.sections) if (!as.has(s.id)) out.push(`removed section ${s.label}`);
+  for (const s of after.sections) {
+    const o = bs.get(s.id);
+    if (!o) out.push(`added section ${s.label}`);
+    else { if (o.label !== s.label) out.push(`section ${o.label} renamed ${s.label}`); if (o.about !== s.about) out.push(`what ${s.label} covers changed`); }
+  }
+  const k = (c: CustomFieldDef) => `${c.section}.${c.key}`;
+  const bc = new Map(before.custom.map((c) => [k(c), c])), ac = new Map(after.custom.map((c) => [k(c), c]));
+  for (const c of before.custom) if (!ac.has(k(c))) out.push(`removed field ${c.label}`);
+  for (const c of after.custom) {
+    const o = bc.get(k(c));
+    if (!o) { out.push(`added field ${c.label}`); continue; }
+    if (JSON.stringify(o) !== JSON.stringify(c)) out.push(`changed field ${c.label}`);
+  }
+  return out;
+}

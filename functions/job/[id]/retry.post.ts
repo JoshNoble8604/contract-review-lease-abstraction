@@ -1,4 +1,5 @@
 import { defineFunction } from "@trayai/helix-sdk";
+import { audit, refuse } from "../../../lib/events";
 import { z } from "zod";
 import { requireCan } from "../../../lib/access";
 import { ID_RE, getFile, jobKey, saveJob, type Job } from "../../../lib/jobs";
@@ -12,13 +13,14 @@ import { store } from "../../../lib/store";
 export const input = z.object({ id: z.string().regex(ID_RE), fresh_ocr: z.boolean().optional() });
 
 export default defineFunction<typeof input>(async (ctx) => {
-  await requireCan(ctx, "review");
+  const { user } = await requireCan(ctx, "review");
+  const no = (status: number, message: string) => refuse(ctx, { by: user, action: "retry", target: ctx.input.id }, status, message);
   const kv = ctx.kv();
   const files = store(ctx);
   const job = (await kv.getItem(jobKey(ctx.input.id))) as Job | null;
   if (!job) ctx.error(404, "No review with that id.");
-  if (job!.status === "processing") ctx.error(409, "This contract is being read now.");
-  if (job!.decided === "approved") ctx.error(409, "This contract is approved. Reopen it before reading it again.");
+  if (job!.status === "processing") await no(409, "This contract is being read now.");
+  if (job!.decided === "approved") await no(409, "This contract is approved. Reopen it before reading it again.");
   // Reading a rejected file again sets the rejection aside, which is the approver's call.
   if (job!.decided) await requireCan(ctx, "approve");
   const attempt = job!.attempt ?? 1;
@@ -42,6 +44,7 @@ export default defineFunction<typeof input>(async (ctx) => {
     ctx.error(502, job!.message);
   }
   await saveJob(kv, before, job!);
+  await audit(ctx, { by: user, action: "retry", target: job!.id, detail: `${job!.file_name}, attempt ${attempt + 1}${ctx.input.fresh_ocr ? ", fresh OCR" : ""}` });
   ctx.log.info("Review restarted", { id: job!.id, attempt: attempt + 1, saved_readings: ctx.input.fresh_ocr ? 0 : (job!.ocr?.parts.length ?? 0) });
   return job;
 });

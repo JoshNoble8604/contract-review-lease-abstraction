@@ -1,4 +1,5 @@
 import { defineFunction } from "@trayai/helix-sdk";
+import { audit } from "../lib/events";
 import { z } from "zod";
 import { requireCan } from "../lib/access";
 import { MAX_PAGE_FILES, pagePath, partPath, startRun } from "../lib/run";
@@ -27,7 +28,7 @@ const MAX_BYTES = 100 * 1024 * 1024;
 const MAX_PAGES = 4000;
 
 export default defineFunction<typeof input>(async (ctx) => {
-  await requireCan(ctx, ctx.input.dry_run ? "admin" : "review");
+  const { user } = await requireCan(ctx, ctx.input.dry_run ? "admin" : "review");
   const t0 = Date.now();
   const { upload_id: id, slices } = ctx.input;
   const name = ctx.input.file_name.replace(/[^\w .()-]+/g, "_").slice(0, 200);
@@ -110,5 +111,6 @@ export default defineFunction<typeof input>(async (ctx) => {
   await saveJob(kv, before, job);
   await addToIndex(kv, id);
   ctx.log.info("Review started", { id, pages: page_count, parts: parts.length });
+  await audit(ctx, { by: user, action: "upload", target: id, detail: `${name}, ${page_count} pages` });
   return job;
 });

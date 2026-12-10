@@ -46,6 +46,12 @@ export type Job = {
   /** The version of the sections and fields the contract was last read with (lib/schema.ts); 0 or
    *  none: the built-in list. It is shown and exported with that version's fields. */
   schema_version?: number;
+  /** Why the read was held for a person, as the failing checks' labels (lib/collect.ts). */
+  held_why?: string[];
+  /** What reviewers changed, as of the last save or decision (lib/checks.ts reviewStats). */
+  stats?: { fields: number; corrected: number; corrected_keys: string[] };
+  /** Set when the saved fields failed their check at the start of this read: every section is held. */
+  schema_problem?: string;
   /** Table pages that had a saved reading when the current run started (the rest are read fresh). */
   run_saved_tables?: number[];
   /** Saves recorded in decisions/<id>.json; tells a missing decisions file from a slow read. */

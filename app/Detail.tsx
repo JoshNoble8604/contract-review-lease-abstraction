@@ -6,6 +6,7 @@ import PartsDoc from "./PartsDoc";
 import type { FieldBox, Marked } from "./DocView";
 import { buildDocx, buildTangoCsv } from "./word";
 import type { Job } from "@project/lib/jobs";
+import type { CheckSummary } from "@project/lib/checks";
 import type { Review } from "@project/lib/types";
 import type { PageWords } from "@project/lib/locate";
 import { applyDecisions, docTypeOf, emptyDecisions, mergeEdit, openFlags, type Decisions, type SectionEdit, type Shown, type ShownField } from "@project/lib/abstract";
@@ -53,7 +54,16 @@ function parseKey(key: string) {
   return { sid, fid, row: Number(row), k };
 }
 
-export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | null; id: string; onBack: () => void; onChanged: () => void }) {
+export default function Detail({ me: who, id, onBack, onChanged, checked = null, toCheck = null, onChecked }: {
+  me: Me | null; id: string; onBack: () => void; onChanged: () => void;
+  /** The newest check of this read on file, if anyone has checked it. */
+  checked?: CheckSummary | null;
+  /** Opened from the To check tab: how many are left after this one, and the screen opens ready to check. */
+  toCheck?: number | null; onChecked?: () => Promise<void>;
+}) {
+  // Checking the read: every value editable against the read itself,
+  // whatever has been decided, and saving records a check, never a decision.
+  const [checking, setChecking] = useState(toCheck !== null);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Unsaved changes on this screen: per section, and which flagged pages were looked at.
@@ -117,7 +127,7 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
       </>}
     </div>
   );
-  useEffect(() => { setEdits({}); setPageEdits({}); setActive(null); setResult(null); void reload(); }, [id]);
+  useEffect(() => { setEdits({}); setPageEdits({}); setActive(null); setResult(null); setChecking(toCheck !== null); void reload(); }, [id]);
   // While the file is being read, look again every 5 s (the app's own record; Tray is asked at most every 45 s).
   useEffect(() => {
     if (data?.job.status !== "processing") return;
@@ -145,17 +155,19 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
   const saved = data?.decisions ?? emptyDecisions();
   // What the screen shows: the saved decisions with this screen's unsaved changes on top.
   const merged: Decisions = useMemo(() => {
+    // Checking: the read as the pipeline left it, with only this check's changes on top.
+    if (checking) return { ...emptyDecisions(), sections: Object.fromEntries(Object.entries(edits).map(([sid, e]) => [sid, mergeEdit(undefined, e)])) };
     const sections: Record<string, SectionEdit> = { ...saved.sections };
     Object.entries(edits).forEach(([sid, e]) => { sections[sid] = mergeEdit(saved.sections[sid], e); });
     return { ...saved, sections, pages: { ...saved.pages, ...pageEdits } };
-  }, [saved, edits, pageEdits]);
+  }, [saved, edits, pageEdits, checking]);
   const reviewWithWords = useMemo(() => (review ? { ...review, words: words ?? undefined } as Review : null), [review, words]);
   const defs: SectionDef[] = data?.sections?.length ? data.sections : SECTIONS;
   const sectionLabel = useMemo(() => Object.fromEntries(defs.map((x) => [x.id, x.label])) as Record<string, string>, [defs]);
   const shown: Shown[] = useMemo(() => (reviewWithWords ? applyDecisions(reviewWithWords, merged, defs) : []), [reviewWithWords, merged, defs]);
   const flags = useMemo(() => (review ? openFlags(review, merged) : []), [review, merged]);
   const decided = saved.state;
-  const locked = !!decided || busy;
+  const locked = checking ? busy : !!decided || busy;
   const dirty = Object.keys(edits).length > 0 || Object.keys(pageEdits).length > 0;
   // The second-person rule, as the server applies it: no approving your own corrections.
   const secondBlock = !!who?.second_person && (dirty || correctors(saved.history).includes(me));
@@ -218,6 +230,20 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
       onChanged();
     } catch (e) {
       setResult({ ok: false, text: (e as Error).message.replace(/^\/decide failed \(HTTP \d+\): /, "").replace(/^\{"[^"]*":\s*"?|"?\}$/g, "") });
+    } finally { setBusy(false); }
+  }
+
+  async function saveCheck() {
+    setBusy(true); setResult(null);
+    try {
+      const r = await postJson<{ ok: boolean; check: CheckSummary }>("/check", { id, sections: edits });
+      const wrong = r.check.fields - r.check.right;
+      setResult({ ok: true, text: `Check saved: ${r.check.right} of ${r.check.fields} values read right${wrong ? `, ${wrong} corrected` : ""}. Nothing was approved or changed.` });
+      setEdits({});
+      if (toCheck === null) setChecking(false);
+      await onChecked?.();
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message.replace(/^\/check failed \(HTTP \d+\): /, "").replace(/^\{"[^"]*":\s*"?|"?\}$/g, "") });
     } finally { setBusy(false); }
   }
 
@@ -292,7 +318,7 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
         </section>
 
         <section className="facts" aria-label="What was read">
-          {flags.length > 0 && (
+          {!checking && flags.length > 0 && (
             <div className="issues">
               {flags.map((f) => (
                 <div key={f.page} className="issue red">
@@ -305,7 +331,7 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
               ))}
             </div>
           )}
-          {step && <p className="next-step"><strong>What to do:</strong> {step}</p>}
+          {!checking && step && <p className="next-step"><strong>What to do:</strong> {step}</p>}
 
           {shown.map((s) => <SectionGroup key={s.section} s={s} e={merged.sections[s.section] ?? {}} active={active} locked={locked}
             inputs={inputs} select={select} edit={(e) => edit(s.section, e)} showPage={showPage}
@@ -361,6 +387,18 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
             </details>
           )}
 
+          {checking ? (
+          <div className="decide check">
+            <h3>Check the read{toCheck !== null ? <span className="muted small"> · {toCheck} left to check after this one</span> : null}</h3>
+            <p className="muted small">Every value is shown as the pipeline read it, whatever has been decided. Correct what the page says differently
+              (clear a value the page does not state), leave what is right, then save. This measures accuracy (Metrics); it changes nothing on the contract.</p>
+            {result && <div className={`banner ${result.ok ? "ok" : "error"}`}>{result.text}</div>}
+            <div className="actions">
+              {mayReview && <button className="primary" disabled={busy} onClick={() => void saveCheck()}>{busy ? "Saving…" : toCheck !== null ? "Save and next" : "Save check"}</button>}
+              <button className="ghost" disabled={busy} onClick={() => { setChecking(false); setEdits({}); setResult(null); }}>Stop checking</button>
+            </div>
+          </div>
+          ) : <>
           <div className="decide">
             <h3>{decided ? "Change the decision" : "Decide"}</h3>
             {dirty && <p className="muted small">Unsaved changes on {Object.keys(edits).length} section{Object.keys(edits).length === 1 ? "" : "s"}
@@ -388,6 +426,16 @@ export default function Detail({ me: who, id, onBack, onChanged }: { me: Me | nu
             {!decided && !mayApprove && mayReview && <p className="muted small">An approver approves or rejects this contract once you have saved your checks.</p>}
             {!mayReview && <p className="muted small">You can read this contract but not change it.</p>}
           </div>
+          {mayReview && (
+            <div className="decide check">
+              {checked && <p className="small checked-line">Read checked by {checked.checked_by === me ? "you" : checked.checked_by} on {new Date(checked.checked_at).toLocaleDateString()}:{" "}
+                {checked.right} of {checked.fields} values right.</p>}
+              <button className="ghost" disabled={busy || dirty} title={dirty ? "Save or undo your changes first" : undefined}
+                onClick={() => { setChecking(true); setEdits({}); setPageEdits({}); setResult(null); }}>{checked ? "Check the read again" : "Check the read"}</button>
+              <span className="muted small"> Compare every value with the page, to measure accuracy. Changes nothing on the contract.</span>
+            </div>
+          )}
+          </>}
         </section>
       </div>
     </main>

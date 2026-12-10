@@ -1,4 +1,5 @@
 import { POLICY_KEY, REFUSED, can, effective, type Action, type Effective } from "./policy";
+import { audit } from "./events";
 
 // Every function that reads or changes a contract asks here first. The decision is made on the
 // server from the signed-in Tray user and the stored policy, never from anything the browser says.
@@ -31,6 +32,7 @@ export async function requireCan(ctx: any, action: Action): Promise<{ user: stri
   const policy = await policyOr503(ctx);
   if (!can(policy, user, action, ctx.config)) {
     ctx.log.warn("Refused", { action, user, policy_ok: policy.ok });
+    await audit(ctx, { by: user || "signed out", action: "refused", target: String(ctx.path ?? ""), ok: false, detail: `needs ${action}` });
     ctx.error(403, policy.ok ? REFUSED[action] : `The admin controls failed their check (${policy.problem}); an admin named in the project settings must save them again.`);
   }
   return { user, policy };

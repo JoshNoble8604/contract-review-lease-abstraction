@@ -366,3 +366,94 @@ describe("a slow file store", () => {
     await expect(readFile(stuck, "reviews/x.json", { expected: false, timeoutMs: 20, waitMs: 1 })).rejects.toBeInstanceOf(StoreBusy);
   });
 });
+
+describe("checking a read, the fields page and the audit log", async () => {
+  const { default: checkPost } = await import("../functions/check.post");
+  const { default: checksGet } = await import("../functions/checks.get");
+  const { default: schemaPost } = await import("../functions/schema.post");
+  const { default: schemaGet } = await import("../functions/schema.get");
+  const { default: eventsGet } = await import("../functions/events.get");
+  beforeEach(() => { world.kv.set("policy", policy({})); });
+  const events = () => [...world.files.keys()].filter((k) => k.startsWith("events/")).map((k) => JSON.parse(world.files.get(k)!.toString()));
+
+  it("a check records labels against the read and changes nothing on the contract", async () => {
+    readyCase();
+    const r = await call(checkPost, ctx("rae", { id: ID, sections: { parties: { values: { "0.document_type": "Lease" } } } }));
+    expect(r.status).toBe(200);
+    expect(r.body.check).toMatchObject({ fields: 1, right: 0, wrong: ["parties.document_type"] });
+    expect(world.files.has(`decisions/${ID}.json`)).toBe(false);
+    expect((world.kv.get(`job:${ID}`) as any).decided).toBeUndefined();
+    const list = await call(checksGet, ctx("rae"));
+    expect(list.body.checks).toHaveLength(1);
+    expect(events().some((e) => e.action === "check" && e.by === "rae")).toBe(true);
+  });
+
+  it("an unchanged check scores the read right", async () => {
+    readyCase();
+    const r = await call(checkPost, ctx("rae", { id: ID, sections: {} }));
+    expect(r.body.check).toMatchObject({ fields: 1, right: 1, wrong: [] });
+  });
+
+  it("only reviewers check; a refusal is in the audit log", async () => {
+    readyCase();
+    expect((await call(checkPost, ctx("stranger", { id: ID, sections: {} }))).status).toBe(403);
+    expect(events().some((e) => e.action === "refused" && e.by === "stranger" && e.ok === false)).toBe(true);
+  });
+
+  it("fields: built-in fields keep their rules; only admins save; a field a rule needs cannot be hidden", async () => {
+    const hide = await call(schemaPost, ctx("ann", { settings: { fields: { "term.expiration_date": { hidden: true } }, custom: [], sections: [] }, expect_version: 0, note: "" }));
+    expect(hide.status).toBe(400);
+    expect(hide.message).toMatch(/cannot be hidden/);
+    expect((await call(schemaPost, ctx("rae", { settings: { fields: {}, custom: [], sections: [] }, expect_version: 0, note: "" }))).status).toBe(403);
+    const ok = await call(schemaPost, ctx("ann", { settings: {
+      fields: { "term.commencement_date": { label: "Start", guide: "Often in the Schedule" } },
+      sections: [{ label: "Permitted use", about: "states what the premises may be used for" }],
+      custom: [{ label: "Use", section: "permitted_use", type: "clause", required: false, guide: "" }],
+    }, expect_version: 0, note: "first" }));
+    expect(ok.status).toBe(200);
+    const v = (await call(schemaGet, ctx("rae"))).body;
+    expect(v.version).toBe(1);
+    expect(v.settings.custom[0]).toMatchObject({ key: "use", section: "permitted_use" });
+    const term = v.sections.find((s: any) => s.id === "term");
+    const start = term.fields.find((f: any) => f.key === "commencement_date");
+    expect(start.label).toBe("Start");
+    expect(start.hint).toMatch(/Often in the Schedule/);
+    expect(term.fields.find((f: any) => f.key === "expiration_date").derived).toBeTruthy();
+    expect(v.sections.at(-1)).toMatchObject({ id: "permitted_use", fields: [{ key: "use", kind: "clause" }] });
+    expect(events().some((e) => e.action === "fields.save" && e.ok)).toBe(true);
+    expect(events().some((e) => e.action === "fields.save" && !e.ok)).toBe(true);
+  });
+
+  it("saved fields that fail their check: every new contract is held, and the page says so", async () => {
+    world.kv.set("schema:current", { version: 3, settings: { fields: { "nope.x": { label: "?" } }, custom: [], sections: [] }, sections: [], saved_by: "ann", saved_at: "x", note: "", changes: [] });
+    const v = (await call(schemaGet, ctx("rae"))).body;
+    expect(v.ok).toBe(false);
+    expect(v.problem).toMatch(/no built-in field/);
+    expect(v.version).toBe(3);
+    // An admin repairs it by saving, even with nothing changed.
+    const fix = await call(schemaPost, ctx("ann", { settings: { fields: {}, custom: [], sections: [] }, expect_version: 3, note: "" }));
+    expect(fix.status).toBe(200);
+    expect((await call(schemaGet, ctx("rae"))).body.ok).toBe(true);
+  });
+
+  it("the audit log is for admins, newest first, and hangs together", async () => {
+    readyCase();
+    await call(checkPost, ctx("rae", { id: ID, sections: {} }));
+    await call(decidePost, ctx("rae", { id: ID, decision: "save", sections: { parties: { confirmed: true } }, pages: {}, expect: 0 }));
+    expect((await call(eventsGet, ctx("rae", { days: 30 }))).status).toBe(403);
+    const r = await call(eventsGet, ctx("ann", { days: 30 }));
+    expect(r.status).toBe(200);
+    expect(r.body.events.map((e: any) => e.action)).toEqual(expect.arrayContaining(["check", "decide.save"]));
+    expect(r.body.chain.ok).toBe(true);
+    // Alter one: the chain says so.
+    const k = [...world.files.keys()].find((x) => x.startsWith("events/"))!;
+    const e = JSON.parse(world.files.get(k)!.toString()); e.detail = "changed"; world.files.set(k, Buffer.from(JSON.stringify(e)));
+    expect((await call(eventsGet, ctx("ann", { days: 30 }))).body.chain.ok).toBe(false);
+  });
+
+  it("a save keeps what reviewers corrected on the job, for Metrics", async () => {
+    readyCase();
+    await call(decidePost, ctx("rae", { id: ID, decision: "save", sections: { parties: { values: { "0.document_type": "Lease" } } }, pages: {}, expect: 0 }));
+    expect((world.kv.get(`job:${ID}`) as any).stats).toMatchObject({ fields: 1, corrected: 1, corrected_keys: ["parties.document_type"] });
+  });
+});

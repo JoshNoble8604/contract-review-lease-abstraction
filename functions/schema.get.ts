@@ -1,15 +1,19 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { requireCan } from "../lib/access";
 import { can } from "../lib/policy";
-import { BUILT_IN, SCHEMA_HISTORY_KEY, type SchemaHistoryEntry } from "../lib/schema";
+import { EMPTY_SETTINGS, FIELD_TYPES, MAX_CUSTOM, MAX_CUSTOM_SECTIONS, SCHEMA_HISTORY_KEY, builtinRows, type SchemaHistoryEntry } from "../lib/schema";
 import { currentSchema } from "../lib/schemaStore";
 
-// The sections and fields in force (Admin controls › Sections and fields), the built-in list to
-// start again from, and every saved version. Anyone who may open contracts may see them; only an
-// admin may change them (schema.post.ts).
+// The Fields page: the field settings in force, the built-in fields they change, and every saved
+// version. Anyone who may open contracts may see them; only an admin may change them (schema.post.ts).
 export default defineFunction(async (ctx) => {
   const { user, policy } = await requireCan(ctx, "view");
   const cur = await currentSchema(ctx);
   const history = ((await ctx.kv().getItem(SCHEMA_HISTORY_KEY).catch(() => null)) as SchemaHistoryEntry[] | null) ?? [];
-  return { ...cur, built_in: BUILT_IN.sections, history: [...history].reverse(), can_edit: can(policy, user, "admin", ctx.config) };
+  return {
+    ok: !cur.problem, problem: cur.problem ?? "", version: cur.version, source: cur.version ? "saved" : "none",
+    settings: cur.settings ?? EMPTY_SETTINGS, saved_by: cur.saved_by, saved_at: cur.saved_at,
+    sections: cur.sections, builtins: builtinRows(), types: FIELD_TYPES, max_custom: MAX_CUSTOM, max_sections: MAX_CUSTOM_SECTIONS,
+    history: [...history].reverse(), you: { id: user, can_edit: can(policy, user, "admin", ctx.config) },
+  };
 });

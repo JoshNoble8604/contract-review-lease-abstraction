@@ -57,7 +57,7 @@ Then edit `config` in `helix.config.ts`:
 | Value | Set it to |
 |---|---|
 | `contractsApiUrl` | `https://<project id>-api.trayapp.io/contracts-api` |
-| `admins` | Your Tray user id (comma-separated for several). These people can always open and repair Admin controls |
+| `admins` | Your Tray user id (comma-separated for several). These people can always open and repair Approval policy |
 | `merlinMonthlyPages` | Your Merlin IDP pages per month (1,000 by default); the app alerts at 80% and 100% |
 | `workspaceId` | Your Tray workspace id (the same as above) |
 
@@ -73,15 +73,15 @@ helix deploy --wait
 The first deploy creates the Helix project and writes its `projectId` into `helix.config.ts`, and
 prints the app's address. Commit that change.
 
-Optional: to manage who can open the app from its own Admin controls page, set `helixProjectId`
+Optional: to manage who can open the app from its own Approval policy page, set `helixProjectId`
 in `config` to that project id, create another HTTP Bearer Token authentication holding a Tray
 API token, `helix auth add trayapi <its id>`, and deploy again. Without it, manage access in
 Helix.
 
 ## 5. First run
 
-1. Open the app and sign in with Tray. Until Admin controls are saved, only the `admins` from
-   step 3 can use the app. Open **Admin controls** and list your reviewers, approvers and admins.
+1. Open the app and sign in with Tray. Until Approval policy are saved, only the `admins` from
+   step 3 can use the app. Open **Approval policy** and list your reviewers, approvers and admins.
    Keep the app's access in Helix on named people rather than "all workspace members". Optionally require a second person to approve, and set how long decided
    contracts are kept.
 2. Upload a short test document that is not a customer lease. It is read in about a minute per

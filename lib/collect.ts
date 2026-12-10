@@ -58,6 +58,12 @@ async function fetchReview(ctx: any, job: Job): Promise<any | null> {
     review.words = await collectWords(ctx, review);
     // Before Tray's links expire: reading this contract again then costs no OCR pages.
     await keepReadings(ctx, job, review);
+    if (job.schema_problem) {
+      // Fail closed: the saved fields failed their check, so nothing passes without a person.
+      for (const s of review.sections ?? []) {
+        s.checks = [...(s.checks ?? []), { key: "settings", ok: false, label: "Field settings in force", detail: `Read with the built-in fields because the saved ones failed their check (${job.schema_problem}). Check every value.` }];
+      }
+    }
     await store(ctx).put(`reviews/${job.id}.json`, JSON.stringify(review), { contentType: "application/json" });
   }
   return review;
@@ -90,7 +96,12 @@ export async function refreshJob(ctx: any, job: Job, force = false): Promise<Job
     const sectionsOpen = shown.filter((s) => s.open).length;
     Object.assign(job, { finished_at: review.finished_at ?? new Date().toISOString(),
       sections: shown.filter((s) => s.rows.some((r) => r.fields.some((f) => !f.empty))).length, doc_type: review.doc_type || undefined,
-      held: review.held ?? 0, open: sectionsOpen + flagsOpen, open_sections: sectionsOpen, open_pages: flagsOpen });
+      held: review.held ?? 0, open: sectionsOpen + flagsOpen, open_sections: sectionsOpen, open_pages: flagsOpen,
+      // Why it was held as read, before any person: for Metrics.
+      held_why: [...new Set([
+        ...shown.filter((s) => s.open).flatMap((s) => s.liveChecks.filter((c) => !c.ok).map((c) => c.label)),
+        ...(flagsOpen ? ["A page that may hold terms no section read"] : []),
+      ])] });
     if (before.status === "processing" || before.status === "stalled") {
       const had = new Set(job.run_saved_tables ?? []);
       const fresh = (review.ocr_files?.tables ?? []).filter((t: any) => !had.has(Number(t.n))).length;

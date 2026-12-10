@@ -1,4 +1,4 @@
-import { BUILT_IN, SCHEMA_KEY, readRecord, schemaPath, type SchemaRecord } from "./schema";
+import { BUILT_IN, SCHEMA_KEY, readRecord, recordProblem, schemaPath, type SchemaRecord } from "./schema";
 import { store } from "./store";
 
 // Reading the sections in force, and the version a contract was read with. A version is never
@@ -14,7 +14,13 @@ export async function currentSchema(ctx: any): Promise<SchemaRecord> {
   catch (e: any) { ctx.log.error("Sections and fields could not be read", { error: String(e?.message ?? e) }); throw e; }
   if (raw == null) return BUILT_IN;
   const rec = readRecord(raw);
-  if (!rec) { ctx.log.error("Saved sections and fields fail their check; using the built-in list", {}); return BUILT_IN; }
+  if (!rec) {
+    // Fail closed: contracts are still read (with the built-in list), but every section is held for a
+    // person until an admin saves the fields again. The saved version number is kept so they can.
+    const problem = recordProblem(raw) || "the saved fields could not be read";
+    ctx.log.error("Saved fields fail their check; every new contract is held for review", { problem });
+    return { ...BUILT_IN, version: Number((raw as any)?.version) || 0, problem };
+  }
   seen.set(rec.version, rec);
   return rec;
 }

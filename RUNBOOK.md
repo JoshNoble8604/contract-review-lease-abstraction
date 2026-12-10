@@ -30,12 +30,15 @@ uses no Merlin IDP pages; only a change to the OCR itself needs a fresh read (`f
 
 ## The fields and the checks
 
-An admin changes the sections and fields from the app: **Admin controls › Sections and fields**.
-There they add, rename, reorder or remove sections and fields; say what a page about a section
-states (this sorts the pages), where it is and what each field is (for the AI filling it in), the
-kind of value, the values an option can take, whether a lease must state it, its Tango tab and
-field, and optional cue words. Saving makes a new version, checked first (unique ids, every option
-field has values, nothing Tray could misread). Contracts read from then on use it; one already read
+An admin changes the fields from the app's **Fields** page.
+The built-in sections and fields (`lib/fields.ts`) stay as built: an admin can give a field another
+name, add guidance for the AI (kept beside the built-in description), and hide a field only when
+nothing needs it (not required, not worked out, not read by a worked-out rule:
+`RULE_INPUTS` in `lib/schema.ts`, kept in step with CON-P's check by a test). They can add fields of
+their own, and sections of their own with what a page about one states (that sorts the pages).
+Saving makes a new version, checked first. If the saved settings ever fail their check, every new
+contract is read with the built-in fields and every section is held for a person, with a red banner,
+until an admin saves the fields again. Contracts read from then on use it; one already read
 keeps the version it was read with until someone chooses **Read it again**, which reuses the saved
 OCR and spends no OCR pages. Every version is kept, and any can be started from again. The
 worked-out rules (expiry, rent period ends, renewal and notice dates, currency) belong to the
@@ -74,7 +77,7 @@ Rules worth knowing when reading results:
 - **Alerts** show as a banner in the app and are logged once each as errors: a contract that
   failed (for 7 days, or until decided or read again), one that stalled, and Merlin IDP pages at
   80% and 100% of `merlinMonthlyPages`. Read them with `helix logs --errors --since 1d`.
-- **Retention**: Admin controls can delete decided contracts after a number of days (checked
+- **Retention**: Approval policy can delete decided contracts after a number of days (checked
   hourly). Uploads that never became a contract are removed after a day.
 
 ## When something goes wrong
@@ -85,7 +88,8 @@ Rules worth knowing when reading results:
 | Stalled | Usually Tray retrying a storage step, which can take minutes. Wait, or read it again |
 | Upload refused | Over 100 MB, or not a PDF. Split the PDF and upload each part |
 | Merlin IDP allowance reached | Ask Tray for a higher allowance. Reading contracts again still works |
-| "The app is locked" | Admin controls failed their check: one of the `admins` in `helix.config.ts` opens Admin controls and saves them |
+| "The app is locked" | The approval policy failed its check: one of the `admins` in `helix.config.ts` opens **Approval policy** and saves it |
+| "Every new contract is held for review" | The saved field settings failed their check: an admin opens **Fields** and saves |
 | Nothing is collected | Check the `contractsapi` authentication still holds a valid client token (API Management → clients). To rotate: create a new client, update the authentication |
 
 ## Changing the pipeline
@@ -107,6 +111,19 @@ App changes (`app/`, `functions/`, `lib/`): `npm test`, `npm run build`, then
 `helix deploy --wait`.
 
 ## Measuring accuracy
+
+In the app: reviewers check reads (the **To check** tab, **Check the read**); **Metrics** scores
+the reads against those checks and against what reviewers corrected. Each check is a file of its own
+(`checks/<id>/<time>.json`) and never edited.
+
+## The audit log
+
+Every upload, decision, check, re-read, delete, settings save and refused request is an event,
+written once to `events/<day>/` and never edited, each carrying the hash of the one before it.
+Admins see it, with a CSV download, at the bottom of **Approval policy**; a removed or altered event
+is reported there.
+
+## Scoring against an answer sheet
 
 `tools/score.py` scores reviews against a labelled answer sheet (one row per document, one column
 per field) and lists every miss with the words the app read it from:

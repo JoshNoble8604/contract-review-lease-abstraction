@@ -2,13 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getJson, postJson, SignInError } from "./api";
 import Detail from "./Detail";
 import Admin from "./Admin";
+import Fields, { loadFields, type FieldsView } from "./Fields";
+import Metrics from "./Metrics";
+import type { CheckSummary } from "@project/lib/checks";
 import type { Job } from "@project/lib/jobs";
 import { BUCKETS, bucketOf, whyLine, type Bucket } from "@project/lib/abstract";
 
 // Contract Review. The queue leads with the contracts that
 // need a person and why; everything the pipeline settled on its own is one click away but quiet.
 
-type Tab = Bucket | "all";
+type Tab = Bucket | "all" | "to_check";
+type Page = "queue" | "metrics" | "fields" | "policy";
 /** What the admin controls let the signed-in person do (from /me; every function checks again). */
 export type Me = { user_id: string; role: string; settings_admin: boolean; second_person: boolean; policy_ok: boolean; policy_problem: string;
   can: { view: boolean; review: boolean; approve: boolean; delete: boolean; admin: boolean } };
@@ -53,14 +57,19 @@ export default function App() {
   // The ⋯ menu on a row (also opened by right-clicking the row).
   const [menu, setMenu] = useState<{ job: Job; x: number; y: number } | null>(null);
   const [me, setMe] = useState<Me | null>(null);
-  const [showAdmin, setShowAdmin] = useState(false);
+  const [page, setPage] = useState<Page>("queue");
+  const showAdmin = page === "policy";
+  const toggle = (p: Exclude<Page, "queue">) => { open(null); setPage((x) => (x === p ? "queue" : p)); };
+  const [checks, setChecks] = useState<Map<string, CheckSummary>>(new Map());
+  const loadChecks = useCallback(() => getJson<{ checks: CheckSummary[] }>("/checks").then((r) => setChecks(new Map(r.checks.map((c) => [c.job_id, c])))).catch(() => {}), []);
+  const [fieldsView, setFieldsView] = useState<FieldsView | null>(null);
   type Alert = { id: string; level: "error" | "warn"; text: string; job?: string };
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const loadMe = useCallback(() => getJson<Me>("/me").then(setMe).catch(() => {}), []);
   useEffect(() => { void loadMe(); }, [loadMe]);
 
-  const open = (id: string | null) => { history.replaceState(null, "", id ? `#case/${id}` : location.pathname); setOpenId(id); if (id) setShowAdmin(false); };
+  const open = (id: string | null) => { history.replaceState(null, "", id ? `#case/${id}` : location.pathname); setOpenId(id); if (id) setPage("queue"); };
   useEffect(() => {
     const on = () => setOpenId(idFromHash());
     window.addEventListener("hashchange", on);
@@ -81,6 +90,7 @@ export default function App() {
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (me?.can.view) { void loadChecks(); void loadFields().then((r) => r.view && setFieldsView(r.view)); } }, [me, loadChecks]);
   // Failed or stalled contracts and the Merlin IDP allowance, re-checked with each list refresh.
   useEffect(() => {
     if (me && !me.can.view) return;
@@ -145,8 +155,10 @@ export default function App() {
     all.forEach((j) => { const b = bucketOf(j); c[b] = (c[b] ?? 0) + 1; });
     return c;
   }, [all]);
-  const rows = useMemo(() => all.filter((j) => (tab === "all" || bucketOf(j) === tab)
-    && (!q || j.file_name.toLowerCase().includes(q.toLowerCase()))), [all, tab, q]);
+  // To check: finished reads nobody has checked against the page yet.
+  const uncheckedRead = (j: Job) => j.status === "ready" && !checks.has(j.id);
+  const rows = useMemo(() => all.filter((j) => (tab === "all" || (tab === "to_check" ? uncheckedRead(j) : bucketOf(j) === tab))
+    && (!q || j.file_name.toLowerCase().includes(q.toLowerCase()))), [all, tab, q, checks]);
   const done = all.filter((j) => j.status === "ready");
   const pagesRead = done.reduce((n, j) => n + j.page_count, 0);
   const leases = done.filter((j) => j.doc_type === "Lease").length;
@@ -165,8 +177,10 @@ export default function App() {
           {me?.can.review !== false && <button className="primary" disabled={!!upload} onClick={() => fileInput.current?.click()}>Upload a contract</button>}
           <input ref={fileInput} type="file" accept="application/pdf" hidden
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void send(f); }} />
-          <button className="ghost" onClick={() => void load()} disabled={loading}>{loading ? "Loading…" : "Refresh"}</button>
-          <button className={showAdmin ? "primary" : "ghost"} onClick={() => { open(null); setShowAdmin((x) => !x); }}>{showAdmin ? "Queue" : "Admin controls"}</button>
+          <button className={page === "metrics" ? "primary" : "ghost"} onClick={() => toggle("metrics")}>{page === "metrics" ? "Queue" : "Metrics"}</button>
+          <button className={page === "fields" ? "primary" : "ghost"} onClick={() => toggle("fields")}>{page === "fields" ? "Queue" : "Fields"}</button>
+          <button className={showAdmin ? "primary" : "ghost"} onClick={() => toggle("policy")}>{showAdmin ? "Queue" : "Approval policy"}</button>
+          <button className="ghost" onClick={() => { void load(); void loadChecks(); }} disabled={loading}>{loading ? "Loading…" : "Refresh"}</button>
           <button className="ghost theme-toggle" onClick={toggleTheme}>{theme === "dark" ? "Light mode" : "Dark mode"}</button>
         </div>
       </header>
@@ -193,23 +207,44 @@ export default function App() {
 
       {me && !me.policy_ok && !showAdmin && (
         <div className="banner error" role="alert">
-          The app is locked: the admin controls failed their check ({me.policy_problem}).{" "}
-          <button className="link" onClick={() => { open(null); setShowAdmin(true); }}>Open Admin controls</button>
+          The app is locked: the approval policy failed its check ({me.policy_problem}).{" "}
+          <button className="link" onClick={() => { open(null); setPage("policy"); }}>Open the approval policy</button>
         </div>
       )}
       {me && me.policy_ok && !me.can.view && !showAdmin && (
         <div className="banner info" role="status">
-          You are not on this app's list of people. <button className="link" onClick={() => setShowAdmin(true)}>Open Admin controls</button> to copy your user id and send it to an admin.
+          You are not on this app's list of people. <button className="link" onClick={() => setPage("policy")}>Open the approval policy</button> to copy your user id and send it to an admin.
         </div>
       )}
 
       {menu && <RowMenu me={me} menu={menu} onClose={() => setMenu(null)} onOpen={(id) => { setMenu(null); open(id); }}
         onDone={(text) => { setMenu(null); setNotice(text); void load(); }} onError={(text) => { setMenu(null); setError(text); }} />}
 
+      {fieldsView && !fieldsView.ok && page !== "fields" && (
+        <div className="banner error" role="alert">
+          Every new contract is held for review: the field settings failed their check ({fieldsView.problem}){" "}
+          <button className="link" onClick={() => { open(null); setPage("fields"); }}>Open the fields</button>
+        </div>
+      )}
+
       {showAdmin ? (
-        <Admin jobs={all} onBack={() => setShowAdmin(false)} onChanged={() => { void loadMe(); void load(); }} />
+        <Admin jobs={all} onBack={() => setPage("queue")} onChanged={() => { void loadMe(); void load(); }} />
+      ) : page === "fields" ? (
+        <Fields onBack={() => setPage("queue")} onChanged={setFieldsView} />
+      ) : page === "metrics" ? (
+        <Metrics jobs={all} checks={checks} onBack={() => setPage("queue")} />
       ) : openId ? (
-        <Detail me={me} id={openId} onBack={() => { open(null); void load(); }} onChanged={() => void load()} />
+        <Detail key={openId} me={me} id={openId} onBack={() => { open(null); void load(); }} onChanged={() => void load()}
+          checked={checks.get(openId) ?? null}
+          toCheck={tab === "to_check" ? rows.filter((j) => j.id !== openId && uncheckedRead(j)).length : null}
+          onChecked={async () => {
+            await loadChecks();
+            // Working through the To check tab: straight on to the next read nobody has checked.
+            if (tab === "to_check") {
+              const next = rows.find((j) => j.id !== openId && uncheckedRead(j));
+              open(next ? next.id : null);
+            }
+          }} />
       ) : (
         <main>
           <section className="tiles" aria-label="Summary">
@@ -218,7 +253,7 @@ export default function App() {
             <Tile value={counts.processing ?? 0} label="Being read now" spin={!!counts.processing} onClick={() => setTab("processing")} />
             <Tile value={counts.failed ?? 0} label="Failed or stalled" tone={counts.failed ? "red" : undefined} onClick={() => setTab("failed")} />
             <Tile value={leases} label="Leases abstracted" onClick={() => setTab("all")} />
-            <Tile value={pagesRead} label="Pages read" onClick={() => setTab("all")} />
+            <Tile value={`${done.filter((j) => checks.has(j.id)).length} of ${done.length}`} label="Checked by a person" onClick={() => setTab("to_check")} />
           </section>
 
           <div className="toolbar">
@@ -228,13 +263,18 @@ export default function App() {
                   {t.label} <span className="count">{counts[t.key] ?? 0}</span>
                 </button>
               ))}
+              <button className={tab === "to_check" ? "active" : ""} onClick={() => setTab("to_check")}
+                title="Finished reads nobody has compared with the page yet: check them to measure accuracy (Metrics)">
+                To check <span className="count">{done.filter((j) => !checks.has(j.id)).length}</span>
+              </button>
             </nav>
             <input className="search" placeholder="Search by file name" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
 
           {rows.length === 0 ? (
             <div className="empty">{!jobs ? "Loading contracts…" : all.length === 0 ? "No contracts yet. Upload a PDF, or drop one anywhere on this page."
-              : tab === "needs_review" ? "Nothing is waiting for a person." : tab === "ready" ? "Nothing is waiting for approval." : "No contracts here."}</div>
+              : tab === "needs_review" ? "Nothing is waiting for a person." : tab === "ready" ? "Nothing is waiting for approval."
+              : tab === "to_check" ? "Every read has been checked by a person." : "No contracts here."}</div>
           ) : (
             <div className="table-wrap">
               <table className="queue">

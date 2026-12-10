@@ -38,7 +38,7 @@ the file name and status.
 
 ## Who can see it
 
-- Only people the app's admins list (Admin controls): admins, approvers and reviewers; everyone
+- Only people the app's admins list (Approval policy): admins, approvers and reviewers; everyone
   else is refused. Optionally, a person who corrected a contract cannot also approve it.
 - Every decision is recorded with who and when (decisions/<id>.json), and the admin controls keep
   their own history.
@@ -48,7 +48,7 @@ the file name and status.
 
 ## How long it is kept, and deleting
 
-- **Retention rule** (Admin controls): an approved or rejected contract is deleted that many days
+- **Retention rule** (Approval policy): an approved or rejected contract is deleted that many days
   after the decision, checked hourly. Off (keep until deleted) by default.
 - **Deleting a contract** removes its PDFs, parts, pages, saved readings, review, decisions and job
   record from the app, and its keys from Tray account storage.
@@ -63,6 +63,6 @@ the file name and status.
 
 ## Your choices
 
-- Who is listed as admin, approver and reviewer (Admin controls).
-- How long decided contracts are kept (Admin controls; off by default).
+- Who is listed as admin, approver and reviewer (Approval policy).
+- How long decided contracts are kept (Approval policy; off by default).
 - The Tray workspace's own log and file retention.

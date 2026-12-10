@@ -48,7 +48,8 @@ export async function startRun(ctx: any, job: Job, opts: { freshOcr?: boolean } 
   const schema = await currentSchema(ctx);
   await callContractsApi(ctx, { action: "contract", job_id: trayJobId(job), file_name: job.file_name, parts, pages,
     ...(schema.version ? { sections: schema.sections } : {}) }, 60_000);
-  job.schema_version = schema.version;
+  job.schema_version = schema.problem ? 0 : schema.version;
+  if (schema.problem) job.schema_problem = schema.problem; else delete job.schema_problem;
   // Pages Merlin IDP reads in this run (table pages are counted when the review comes back).
   const fresh = parts.filter((p) => !p.ocr_url).reduce((n, p) => n + p.page_count, 0);
   job.merlin_pages = (job.merlin_pages ?? 0) + fresh;
