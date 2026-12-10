@@ -10,6 +10,8 @@ import { schemaVersion } from "../lib/schemaStore";
 import { store } from "../lib/store";
 import { edit } from "../lib/editInput";
 import { reviewStats } from "../lib/checks";
+import { MIN_NOTE, REJECT_CODES, factsFrom, ownerFor, reasonOf, type Rejection } from "../lib/rejections";
+import { putRejection, readRejections, rejectionPath } from "../lib/rejectionStore";
 
 // A reviewer's decision on a contract: their changes to sections (values corrected, words picked or
 // boxed on the page, rent periods or options added or taken out, sections confirmed), what they
@@ -23,6 +25,8 @@ export const input = z.object({
   pages: z.record(z.string().regex(/^\d{1,5}$/), z.enum(["checked"])).default({}),
   decision: z.enum(["save", "approve", "reject", "reopen"]).default("save"),
   note: z.string().max(1000).default(""),
+  /** Required to reject: why, from the list in lib/rejections.ts. */
+  reason: z.enum(REJECT_CODES).optional(),
   /** How many saves the reviewer's screen had seen; a save made by someone else since is refused. */
   expect: z.number().int().min(0),
 });
@@ -55,6 +59,11 @@ export default defineFunction<typeof input>(async (ctx) => {
     await no(409, `Someone else saved changes to this contract since you opened it (${d.history.length - ctx.input.expect} save(s)). Reload to see them.`);
   }
   if (d.state && decision !== "reopen") await no(409, `This contract is already ${d.state}. Reopen it to change it.`);
+  // A rejection is a hard stop that someone has to act on: it needs a reason and a note saying what is wrong.
+  if (decision === "reject") {
+    if (!ctx.input.reason) await no(400, "Choose why the contract is rejected.");
+    if (note.trim().length < MIN_NOTE) await no(400, `Say what is wrong in the note (at least ${MIN_NOTE} characters): the person who handles it acts on it.`);
+  }
 
   // The sections the contract was read with; a change to any other is refused.
   const schema = await schemaVersion(ctx, job!.schema_version);
@@ -94,17 +103,37 @@ export default defineFunction<typeof input>(async (ctx) => {
     Object.keys(ctx.input.pages).length && `marked ${Object.keys(ctx.input.pages).length} flagged page${Object.keys(ctx.input.pages).length === 1 ? "" : "s"}`,
     decision !== "save" && `${decision === "reopen" ? "reopened" : decision + "d"} the contract`,
   ].filter(Boolean).join(", ") || "saved";
-  d.history.push({ action: decision, by, at, summary, ...(note ? { note } : {}) });
+  const reason = decision === "reject" ? reasonOf(ctx.input.reason!) : null;
+  d.history.push({ action: decision, by, at, summary: reason ? `${summary} (${reason.label})` : summary, ...(note ? { note } : {}) });
   await files.put(`decisions/${id}.json`, JSON.stringify(d), { contentType: "application/json" });
 
+  // The rejection: its own file, the log every rejection is kept in, and the job (for the queue).
+  let rejection: Rejection | null = null;
+  if (reason) {
+    const owner = ownerFor(reason.code, policy.policy.reject_owners);
+    rejection = { id: `${id}-${Date.parse(at).toString(36)}`, job_id: id, file_name: job!.file_name, doc_type: docTypeOf(review, shown) || undefined,
+      code: reason.code, note: note.trim(), by, at, owner, owner_role: reason.owner_role, status: "open",
+      agent: reason.agent ? { status: "none" } : undefined, facts: factsFrom(shown) };
+    try { await files.put(rejectionPath(rejection.id), JSON.stringify(rejection), { contentType: "application/json" }); }
+    catch (e: any) { ctx.log.error("Rejection file not written", { id, error: String(e?.message ?? e) }); }
+    await putRejection(kv, rejection);
+    ctx.log.info("Contract rejected", { id, reason: reason.code, extraction: reason.extraction, owner: owner || `any ${reason.owner_role}` });
+  }
+  // Reopening withdraws the open rejection: the decision it asked for is no longer in force.
+  if (decision === "reopen" && job!.rejection?.status === "open") {
+    const old = (await readRejections(kv)).find((r) => r.id === job!.rejection!.id);
+    if (old) await putRejection(kv, { ...old, status: "withdrawn", resolved_by: by, resolved_at: at, resolution: note.trim() || "Reopened" });
+  }
   const before = structuredClone(job!);
   Object.assign(job!, {
     decided: d.state, decided_by: d.state ? by : undefined, decided_at: d.state ? at : undefined,
     open: sectionsOpen + flagsOpen, open_sections: sectionsOpen, open_pages: flagsOpen,
     doc_type: docTypeOf(review, shown) || undefined, saves: d.history.length, stats: reviewStats(shown),
   });
+  if (rejection) job!.rejection = { id: rejection.id, code: rejection.code, status: "open", owner: rejection.owner, owner_role: rejection.owner_role };
+  else if (decision === "reopen" && job!.rejection?.status === "open") job!.rejection = { ...job!.rejection, status: "withdrawn" };
   const saved = await saveJob(kv, before, job!);
   ctx.log.info("Contract decision", { id, decision, by, changed: changed.length });
   await audit(ctx, { by, action: `decide.${decision}`, target: id, detail: summary + (note ? ` · ${note}` : "") });
-  return { ok: true, job: saved, decisions: d };
+  return { ok: true, job: saved, decisions: d, rejection };
 });

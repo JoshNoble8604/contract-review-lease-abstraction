@@ -1,3 +1,4 @@
+import { REJECT_REASONS } from "@project/lib/rejections";
 import Help from "./Help";
 import { useEffect, useMemo, useState } from "react";
 import { getJson, postJson } from "./api";
@@ -42,6 +43,8 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
   const [second, setSecond] = useState(false);
   const [keep, setKeep] = useState(true);
   const [days, setDays] = useState(90);
+  // Who handles each rejection reason (reason → user id); a reason not named goes to its role.
+  const [owners, setOwners] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const [add, setAdd] = useState<Person>({ id: "", name: "", role: "reviewer" });
   const [saving, setSaving] = useState(false);
@@ -57,6 +60,7 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
     setSecond(v.policy.second_person);
     setKeep(!v.policy.retention_days);
     setDays(v.policy.retention_days || 90);
+    setOwners(v.policy.reject_owners ?? {});
   }
   async function refresh() {
     try {
@@ -94,6 +98,8 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
     second_person: second,
     retention_days: keep ? 0 : Math.max(1, Math.min(3650, Math.trunc(days) || 1)),
     names: Object.fromEntries(people.filter((p) => p.name.trim()).map((p) => [p.id, p.name.trim()])),
+    // Only to someone who is still an approver or admin in this draft.
+    reject_owners: Object.fromEntries(Object.entries(owners).filter(([, id]) => people.some((p) => p.id === id && (p.role === "approver" || p.role === "admin")))),
   };
   // What saving a retention period would delete at the next hourly check.
   const dueNow = keep ? 0 : jobs.filter((j) => j.decided && j.decided_at && Date.parse(j.decided_at) + draft.retention_days * 86_400_000 <= Date.now()).length;
@@ -305,6 +311,30 @@ export default function Admin({ jobs, onBack, onChanged }: { jobs: Job[]; onBack
               <p className="muted small">Deleted means everywhere: the PDF, the review, every decision and Tray's copy. Checked every hour. contracts waiting for a decision are never deleted by this rule.</p>
             </section>
           </div>
+
+          <section className="panel">
+            <h2>Who handles rejections</h2>
+            <p className="muted small">A rejected contract goes to the person named for its reason, and waits in their "Rejections to resolve" view until they say what was done. Not named: any approver (any admin for the reasons marked admin).</p>
+            <table className="people">
+              <thead><tr><th>Reason</th><th>Handled by</th></tr></thead>
+              <tbody>
+                {REJECT_REASONS.map((r) => (
+                  <tr key={r.code}>
+                    <td><strong>{r.label}</strong><div className="muted small">{r.next}</div></td>
+                    <td>
+                      <select value={owners[r.code] ?? ""} disabled={!editable} aria-label={`Who handles: ${r.label}`}
+                        onChange={(e) => setOwners((o) => { const n = { ...o }; if (e.target.value) n[r.code] = e.target.value; else delete n[r.code]; return n; })}>
+                        <option value="">Any {r.owner_role}</option>
+                        {people.filter((p) => p.role === "admin" || (p.role === "approver" && r.owner_role === "approver")).map((p) => (
+                          <option key={p.id} value={p.id}>{p.name || `${p.id.slice(0, 8)}…`} ({p.role})</option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
 
           {editable && (
             <div className="save-bar">

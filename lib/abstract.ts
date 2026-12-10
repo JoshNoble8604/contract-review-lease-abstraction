@@ -2,6 +2,7 @@
 // what still needs a person, and the checks run again on the values a reviewer typed or picked.
 // Plain functions with tests (tests/abstract.test.ts); the screens only call them.
 
+import { reasonOf } from "./rejections";
 import { SECTIONS, changedSince, type FieldDef, type SectionDef } from "./fields";
 import type { Box, Check, FieldRead, Review, Row, Section } from "./types";
 import type { Job } from "./jobs";
@@ -204,7 +205,12 @@ export function whyLine(job: Job & { decided?: string | null; open?: number; ope
   if (b === "processing") return { text: `Reading ${job.page_count} pages`, tone: "" };
   if (b === "failed") return { text: job.message || "The review did not finish", tone: "red" };
   if (b === "approved") return { text: `${kind}Approved`, tone: "" };
-  if (b === "rejected") return { text: `${kind}Rejected`, tone: "" };
+  if (b === "rejected") {
+    const r = (job as any).rejection as { code: string; status: string } | undefined;
+    if (!r) return { text: `${kind}Rejected`, tone: "" };
+    const label = reasonOf(r.code).label;
+    return r.status === "open" ? { text: `Rejected: ${label} · to resolve`, tone: "amber" } : { text: `Rejected: ${label} · ${r.status}`, tone: "" };
+  }
   const secs = job.open_sections ?? 0, pages = job.open_pages ?? 0;
   if (b === "needs_review") {
     const parts = [secs && `${secs} section${secs === 1 ? "" : "s"} to check`, pages && `${pages} page${pages === 1 ? "" : "s"} flagged`].filter(Boolean);

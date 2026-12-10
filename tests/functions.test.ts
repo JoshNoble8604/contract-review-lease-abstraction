@@ -19,6 +19,9 @@ const { default: accessGet } = await import("../functions/access.get");
 const { default: accessPost } = await import("../functions/access.post");
 const { default: jobGet } = await import("../functions/job/[id].get");
 const { default: wordsGet } = await import("../functions/job/[id]/words.get");
+const { default: rejectionsGet } = await import("../functions/rejections.get");
+const { default: resolvePost } = await import("../functions/rejection/resolve.post");
+const { default: draftPost } = await import("../functions/rejection/draft.post");
 const { readFile, StoreBusy } = await import("../lib/jobs");
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -68,6 +71,7 @@ function ctx(user: string, input: any = {}): any {
       })() : ({ post: async (_url: string, opts: any) => {
         w.calls.push(opts.body);
         if (w.failTray) return { status: 502, body: { message: "Tray is down" } };
+        if (opts.body.action === "contract_rejected") return { status: 200, body: { ok: true, subject: "Signed copy of the lease", body: "Dear landlord, please send the signed copy.", to_hint: "Landlord" } };
         return { status: 200, body: { ok: true, message: "Forgotten", record: { pending: true } } };
       } }),
       get: () => ({ text: async () => "" }),
@@ -455,5 +459,95 @@ describe("checking a read, the fields page and the audit log", async () => {
     readyCase();
     await call(decidePost, ctx("rae", { id: ID, decision: "save", sections: { parties: { values: { "0.document_type": "Lease" } } }, pages: {}, expect: 0 }));
     expect((world.kv.get(`job:${ID}`) as any).stats).toMatchObject({ fields: 1, corrected: 1, corrected_keys: ["parties.document_type"] });
+  });
+});
+
+describe("rejecting a contract", () => {
+  const reject = (user: string, extra: any = {}) => call(decidePost, ctx(user, { id: ID, sections: {}, pages: {}, decision: "reject", note: "Unsigned draft, no dates.", reason: "unsigned", expect: 0, ...extra }));
+
+  it("needs a reason and a note that says something", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase();
+    expect((await reject("abe", { reason: undefined })).message).toMatch(/Choose why/);
+    expect((await reject("abe", { note: "bad" })).message).toMatch(/at least 10/);
+    expect((await reject("rae")).status).toBe(403);
+    expect(world.kv.get("rejections")).toBeUndefined();
+  });
+
+  it("is logged, goes to the person named for the reason, and shows in the queue", async () => {
+    world.kv.set("policy", policy({ reject_owners: { unsigned: "abe" } }));
+    readyCase();
+    const r = await reject("ann");
+    expect(r.status).toBe(200);
+    const log = world.kv.get("rejections") as any[];
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ job_id: ID, code: "unsigned", owner: "abe", status: "open", by: "ann", note: "Unsigned draft, no dates." });
+    expect(world.files.has(`rejections/${log[0].id}.json`)).toBe(true);
+    expect((world.kv.get(`job:${ID}`) as any).rejection).toMatchObject({ code: "unsigned", status: "open", owner: "abe" });
+    const listed = await call(rejectionsGet, ctx("abe"));
+    expect(listed.body.rejections[0].you_resolve).toBe(true);
+    expect((await call(rejectionsGet, ctx("rae"))).body.rejections[0].you_resolve).toBe(false);
+  });
+
+  it("only its handler or an admin resolves it, with what was done", async () => {
+    world.kv.set("policy", policy({ approvers: ["abe", "amy"], reject_owners: { unsigned: "abe" } }));
+    readyCase();
+    await reject("ann");
+    const id = (world.kv.get("rejections") as any[])[0].id;
+    expect((await call(resolvePost, ctx("amy", { id, resolution: "Signed copy uploaded." }))).status).toBe(403);
+    expect((await call(resolvePost, ctx("abe", { id, resolution: "done" }))).message).toMatch(/at least 10/);
+    expect((await call(resolvePost, ctx("abe", { id, resolution: "Signed copy received and uploaded." }))).status).toBe(200);
+    expect((world.kv.get("rejections") as any[])[0]).toMatchObject({ status: "resolved", resolved_by: "abe" });
+    expect((world.kv.get(`job:${ID}`) as any).rejection.status).toBe("resolved");
+    expect((await call(resolvePost, ctx("ann", { id, resolution: "Signed copy received and uploaded." }))).status).toBe(409);
+  });
+
+  it("with no one named, any approver handles it; an admin's reason only an admin", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase();
+    await reject("ann", { reason: "read_wrong", note: "Rent periods read from the wrong schedule." });
+    const id = (world.kv.get("rejections") as any[])[0].id;
+    expect((await call(resolvePost, ctx("abe", { id, resolution: "Logged for the reading fix." }))).status).toBe(403);
+    expect((await call(resolvePost, ctx("ann", { id, resolution: "Logged for the reading fix." }))).status).toBe(200);
+  });
+
+  it("reopening withdraws the open rejection", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase();
+    await reject("ann");
+    expect((await call(decidePost, ctx("ann", { id: ID, sections: {}, pages: {}, decision: "reopen", note: "", expect: 1 }))).status).toBe(200);
+    expect((world.kv.get("rejections") as any[])[0].status).toBe("withdrawn");
+    expect((world.kv.get(`job:${ID}`) as any).rejection.status).toBe("withdrawn");
+  });
+
+  it("the agent's draft is asked of Tray and kept on the rejection; a failure is kept too", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase();
+    await reject("ann");
+    const id = (world.kv.get("rejections") as any[])[0].id;
+    const r = await call(draftPost, ctx("abe", { id }));
+    expect(r.body.ok).toBe(true);
+    expect(world.calls.at(-1)).toMatchObject({ action: "contract_rejected", reason: "unsigned", task: "request_executed_copy", note: "Unsigned draft, no dates." });
+    expect((world.kv.get("rejections") as any[])[0].agent).toMatchObject({ status: "drafted", subject: "Signed copy of the lease" });
+    world.failTray = true;
+    const f = await call(draftPost, ctx("abe", { id }));
+    expect(f.body.ok).toBe(false);
+    expect((world.kv.get("rejections") as any[])[0].agent.status).toBe("failed");
+  });
+
+  it("an owner who is no longer an approver or admin is dropped when the policy is saved", async () => {
+    const { normalise } = await import("../lib/policy");
+    const p = normalise({ admins: ["ann"], approvers: [], reviewers: ["rae"], second_person: false, retention_days: 0, names: {}, reject_owners: { unsigned: "rae", read_wrong: "ann" } });
+    expect(p.reject_owners).toEqual({ read_wrong: "ann" });
+  });
+});
+
+describe("the rejection log as CSV", () => {
+  it("quotes cells that could run as a formula", async () => {
+    const { rejectionsCsv } = await import("../lib/rejections");
+    const csv = rejectionsCsv([{ id: "x", job_id: "j", file_name: "=HYPERLINK(1)", code: "read_wrong", note: "a, b", by: "u", at: "t", owner: "", owner_role: "admin", status: "open" }]);
+    expect(csv).toContain("'=HYPERLINK(1)");
+    expect(csv).toContain('"a, b"');
+    expect(csv.split("\n")[1]).toContain(",yes,");
   });
 });

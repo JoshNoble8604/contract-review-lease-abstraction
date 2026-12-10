@@ -8,13 +8,14 @@ import type { CheckSummary } from "@project/lib/checks";
 import type { Job } from "@project/lib/jobs";
 import { BUCKETS, bucketOf, whyLine, type Bucket } from "@project/lib/abstract";
 import Help from "./Help";
+import { loadRejections, type RejectionsView } from "./Rejection";
 import Tour, { markShownThisVisit, setTourOff, shownThisVisit, tourOff } from "./Tour";
-import { BarChart3, Compass, Inbox, ListChecks, Moon, PanelLeft, RefreshCw, ShieldCheck, Sun, Upload, UserRound } from "lucide-react";
+import { BarChart3, Compass, Undo2, Inbox, ListChecks, Moon, PanelLeft, RefreshCw, ShieldCheck, Sun, Upload, UserRound } from "lucide-react";
 
 // Contract Review. The queue leads with the contracts that
 // need a person and why; everything the pipeline settled on its own is one click away but quiet.
 
-type Tab = Bucket | "all" | "to_check";
+type Tab = Bucket | "all" | "to_check" | "to_resolve";
 type Page = "queue" | "metrics" | "fields" | "policy";
 /** What the admin controls let the signed-in person do (from /me; every function checks again). */
 export type Me = { user_id: string; role: string; settings_admin: boolean; second_person: boolean; policy_ok: boolean; policy_problem: string;
@@ -81,6 +82,8 @@ export default function App() {
   const [checks, setChecks] = useState<Map<string, CheckSummary>>(new Map());
   const loadChecks = useCallback(() => getJson<{ checks: CheckSummary[] }>("/checks").then((r) => setChecks(new Map(r.checks.map((c) => [c.job_id, c])))).catch(() => {}), []);
   const [fieldsView, setFieldsView] = useState<FieldsView | null>(null);
+  // Rejections, for the "Rejections to resolve" view: the open ones this person handles.
+  const [rejView, setRejView] = useState<RejectionsView | null>(null);
   const loadMe = useCallback(() => getJson<Me>("/me").then(setMe).catch(() => {}), []);
   useEffect(() => { void loadMe(); }, [loadMe]);
 
@@ -105,6 +108,8 @@ export default function App() {
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (me?.can.view) void loadRejections().then(setRejView).catch(() => {}); }, [me, jobs]);
+  const mine = useMemo(() => new Set((rejView?.rejections ?? []).filter((r) => r.you_resolve).map((r) => r.id)), [rejView]);
   useEffect(() => { if (me?.can.view) { void loadChecks(); void loadFields().then((r) => r.view && setFieldsView(r.view)); } }, [me, loadChecks]);
   // While anything is being read, the list refreshes itself from the app's own records; the
   // scheduled collector brings results in from Tray, so a refresh costs no Tray run.
@@ -167,8 +172,9 @@ export default function App() {
   }, [all]);
   // To check: finished reads nobody has checked against the page yet.
   const uncheckedRead = (j: Job) => j.status === "ready" && !checks.has(j.id);
-  const rows = useMemo(() => all.filter((j) => (tab === "all" || (tab === "to_check" ? uncheckedRead(j) : bucketOf(j) === tab))
-    && (!q || j.file_name.toLowerCase().includes(q.toLowerCase()))), [all, tab, q, checks]);
+  const toResolve = (j: Job) => j.rejection?.status === "open" && mine.has(j.rejection.id);
+  const rows = useMemo(() => all.filter((j) => (tab === "all" || (tab === "to_check" ? uncheckedRead(j) : tab === "to_resolve" ? toResolve(j) : bucketOf(j) === tab))
+    && (!q || j.file_name.toLowerCase().includes(q.toLowerCase()))), [all, tab, q, checks, mine]);
   const done = all.filter((j) => j.status === "ready");
   const pagesRead = done.reduce((n, j) => n + j.page_count, 0);
   const leases = done.filter((j) => j.doc_type === "Lease").length;
@@ -189,6 +195,8 @@ export default function App() {
           <span className="side-label eyebrow">Contracts</span>
           <SideItem icon={<Inbox />} label="Queue" active={page === "queue"} onClick={() => go("queue")} badge={counts.needs_review || undefined}
             badgeTitle={`${counts.needs_review} need checking`} />
+          {all.filter(toResolve).length > 0 && <SideItem icon={<Undo2 />} label="Rejections to resolve" active={page === "queue" && tab === "to_resolve"}
+            onClick={() => { go("queue"); setTab("to_resolve"); }} badge={all.filter(toResolve).length} badgeTitle="Rejected contracts waiting on you" />}
           <SideItem icon={<BarChart3 />} label="Metrics" active={page === "metrics"} onClick={() => go("metrics")} />
         </nav>
         <nav className="side-group" aria-label="Settings" data-tour="nav-settings">
@@ -306,6 +314,7 @@ export default function App() {
               <select className="view-pick" aria-label="Which contracts" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>
                 {BUCKETS.map((t) => <option key={t.key} value={t.key}>{t.label} ({counts[t.key] ?? 0})</option>)}
                 <option value="to_check">To check ({done.filter((j) => !checks.has(j.id)).length})</option>
+                {mine.size > 0 && <option value="to_resolve">Rejections to resolve ({all.filter(toResolve).length})</option>}
               </select>
               <input className="search" placeholder="Search by file name" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
               <Help title="The views">
@@ -316,6 +325,7 @@ export default function App() {
                   <li><strong>Approved</strong> and <strong>Rejected</strong>: decided by a person, with the reason.</li>
                   <li><strong>Failed</strong>: the read stopped or stalled. Read it again from the ⋯ menu.</li>
                   <li><strong>Everything</strong>: every contract on file.</li>
+                  <li><strong>Rejections to resolve</strong>: rejected contracts waiting on you, as the person who handles that reason. Open one to see the agent's draft and close it with what was done.</li>
                   <li><strong>To check</strong>: finished reads nobody has compared with the page yet. Checking a read is how the metrics know how accurate the reading is.</li>
                 </ul>
               </Help>

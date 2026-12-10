@@ -23,6 +23,8 @@ export type Job = {
   doc_type?: string;
   /** Set when a reviewer approves or rejects the contract. */
   decided?: "approved" | "rejected" | null;
+  /** The open (or last) rejection: its reason, who handles it, and whether it is resolved. */
+  rejection?: { id: string; code: string; status: "open" | "resolved" | "withdrawn"; owner: string; owner_role: "approver" | "admin" };
   decided_by?: string;
   /** When it was approved or rejected; the retention period counts from here. */
   decided_at?: string;

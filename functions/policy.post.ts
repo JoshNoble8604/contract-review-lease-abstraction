@@ -7,6 +7,7 @@ import {
   type HistoryEntry, type PolicyRecord,
 } from "../lib/policy";
 import { store } from "../lib/store";
+import { REJECT_CODES } from "../lib/rejections";
 
 // Save a new version of the admin controls. Admins only; never no admin; never your own admin
 // role away (unless you are named in the project settings). Each version is also written once to
@@ -21,6 +22,7 @@ export const input = z.object({
     second_person: z.boolean(),
     retention_days: z.number().int().min(0).max(MAX_RETENTION_DAYS),
     names: z.record(z.string(), z.string().max(80)).default({}),
+    reject_owners: z.record(z.enum(REJECT_CODES), id).optional(),
   }),
   /** The version the admin was looking at; refused if someone saved since. */
   expect_version: z.number().int().min(0),

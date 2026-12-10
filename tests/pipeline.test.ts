@@ -702,3 +702,37 @@ describe("a document that changes an existing lease reports only what it states"
     expect(ts.spec(c)).toMatch(/^SECTION:/);
   });
 });
+
+describe("CON-API: drafting a rejection's follow-up", () => {
+  const api = load("CON-API.read-step.js");
+  const brief = load("CON-API.reject-brief-step.js");
+  const draft = load("CON-API.reject-check-step.js");
+  const req = (b: any) => api.read({ body: { action: "contract_rejected", rejection_id: "20261201000000-abcdef-mx1", job_id: "20261201000000-abcdef",
+    file_name: "Lease.pdf", reason: "unsigned", reason_label: "Unsigned or a draft", next: "Get the signed copy.", task: "request_executed_copy",
+    note: "No signatures on page 12.", facts: { landlord_name: "Harbour Holdings Ltd", street: "1 Quay St", city: "Auckland", bad: 5 }, ...b } });
+
+  it("checks the request and keeps only short string facts", () => {
+    const r = req({});
+    expect(r.action).toBe("contract_rejected");
+    expect(r.record_input.facts).toEqual({ landlord_name: "Harbour Holdings Ltd", street: "1 Quay St", city: "Auckland" });
+    expect(req({ task: "send_email" }).action).toBe("invalid");
+    expect(req({ note: "short" }).invalid_reason).toMatch(/note/);
+    expect(req({ job_id: "../x" }).action).toBe("invalid");
+  });
+
+  it("briefs the model with the task, the note and the lease as read", () => {
+    const b = brief.brief(req({}).record_input);
+    expect(b.brief).toMatch(/signed and dated copy/);
+    expect(b.brief).toMatch(/No signatures on page 12/);
+    expect(b.brief).toMatch(/Landlord: Harbour Holdings Ltd/);
+    expect(b.to_hint).toBe("Harbour Holdings Ltd");
+    expect(brief.brief(req({ task: "conflict_summary" }).record_input)).toMatchObject({ internal: true, to_hint: "Legal team" });
+  });
+
+  it("accepts only a draft with a subject and a body", () => {
+    expect(draft.check('Here you go: {"subject":"Signed lease","body":"Hello,\\nPlease send the signed copy of the lease."}', { to_hint: "Landlord" }))
+      .toEqual({ ok: true, subject: "Signed lease", body: "Hello,\nPlease send the signed copy of the lease.", to_hint: "Landlord", message: "" });
+    expect(draft.check("I cannot help with that.", {}).ok).toBe(false);
+    expect(draft.check('{"subject":"x","body":"short"}', {}).ok).toBe(false);
+  });
+});

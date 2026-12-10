@@ -4,6 +4,9 @@ import type { Job } from "@project/lib/jobs";
 import type { CheckSummary } from "@project/lib/checks";
 import { SECTIONS } from "@project/lib/fields";
 import { inWindow, metrics, scoreChecks, type Window } from "@project/lib/metrics";
+import { countByReason, reasonOf, rejectionsCsv } from "@project/lib/rejections";
+import { loadRejections, type RejectionsView } from "./Rejection";
+import { useEffect } from "react";
 
 // How the pipeline is doing. Worked out in the browser
 // from the contracts in the queue and the checks people saved (lib/metrics.ts).
@@ -39,6 +42,21 @@ export default function Metrics({ jobs, checks, onBack }: { jobs: Job[]; checks:
   const m = useMemo(() => metrics(scoped, checks), [scoped, checks]);
   const sc = useMemo(() => scoreChecks(scoped, checks), [scoped, checks]);
   const maxReason = m.reasons[0]?.count ?? 1;
+  // Rejections: why, and the notes on reads too wrong to correct (what improves the reading).
+  const [rej, setRej] = useState<RejectionsView | null>(null);
+  useEffect(() => { void loadRejections().then(setRej).catch(() => {}); }, []);
+  const rejIn = useMemo(() => {
+    const days = win === "all" ? Infinity : Number(win);
+    return (rej?.rejections ?? []).filter((r) => (Date.now() - Date.parse(r.at)) / 864e5 <= days);
+  }, [rej, win]);
+  const byReason = useMemo(() => countByReason(rejIn), [rejIn]);
+  const readNotes = rejIn.filter((r) => reasonOf(r.code).extraction);
+  function downloadRejections() {
+    const blob = new Blob([rejectionsCsv(rej?.rejections ?? [], rej?.names)], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `rejections-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
 
   return (
     <main className="metrics">
@@ -152,6 +170,28 @@ export default function Metrics({ jobs, checks, onBack }: { jobs: Job[]; checks:
             </table>
           </div>
         ) : <p className="muted">No field has been corrected yet.</p>}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head-line">
+          <h2>Why contracts were rejected <Help title="Rejections">
+            <p>Every rejection has a reason and a note, and stays open until the person who handles that reason resolves it.</p>
+            <p><strong>The read is too wrong to correct</strong> is the reason that says the reading itself failed: those notes are listed below and are what the reading is improved from. The download has every rejection, with its note and how it was resolved.</p>
+          </Help></h2>
+          <button className="ghost small" disabled={!rej?.rejections.length} onClick={downloadRejections}>Download the log (CSV)</button>
+        </div>
+        {byReason.length ? (
+          <div className="table-wrap">
+            <table className="queue">
+              <thead><tr><th>Reason</th><th className="num">Rejected</th><th className="num">Still open</th></tr></thead>
+              <tbody>{byReason.map((r) => <tr key={r.code}><td>{r.label}</td><td className="num">{r.n}</td><td className="num">{r.open || "—"}</td></tr>)}</tbody>
+            </table>
+          </div>
+        ) : <p className="muted">No contract was rejected in this period.</p>}
+        {readNotes.length > 0 && <>
+          <h3>Notes on reads too wrong to correct</h3>
+          <ul className="history">{readNotes.map((r) => <li key={r.id}><strong>{r.file_name}</strong> · {r.note}</li>)}</ul>
+        </>}
       </section>
     </main>
   );

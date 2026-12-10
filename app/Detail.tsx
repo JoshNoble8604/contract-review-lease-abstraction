@@ -1,3 +1,4 @@
+import { RejectForm, RejectionPanel, loadRejections, type RejectionsView } from "./Rejection";
 import Help from "./Help";
 import type { Me } from "./App";
 import { correctors } from "@project/lib/policy";
@@ -83,6 +84,11 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
   const [showAll, setShowAll] = useState(true);
   const [drawNote, setDrawNote] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  // Rejecting: the reasons, who handles each, and this contract's rejection, from /rejections.
+  const [rej, setRej] = useState<RejectionsView | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const loadRej = useCallback(() => loadRejections().then(setRej).catch(() => {}), []);
+  useEffect(() => { void loadRej(); }, [loadRej, id]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const inputs = useRef<Record<string, HTMLInputElement | HTMLTextAreaElement | null>>({});
@@ -219,15 +225,22 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
     setDrawNote(text ? `Set from the page: “${text.slice(0, 160)}”. Edit it if the words need tidying.` : "No words were read inside that box; type the value if it is wrong.");
   }
 
-  async function save(decision: "save" | "approve" | "reject" | "reopen") {
+  async function save(decision: "save" | "approve" | "reject" | "reopen", reject?: { reason: string; note: string }) {
     setBusy(true); setResult(null);
     try {
-      const r = await postJson<{ ok: boolean; decisions: Decisions; job: Job }>("/decide", {
-        id, sections: edits, pages: pageEdits, decision, note, expect: saved.history.length });
+      const r = await postJson<{ ok: boolean; decisions: Decisions; job: Job; rejection?: { id: string; agent?: unknown } | null }>("/decide", {
+        id, sections: edits, pages: pageEdits, decision, note: reject ? reject.note : note, ...(reject ? { reason: reject.reason } : {}), expect: saved.history.length });
+      if (decision === "reject") {
+        setRejecting(false);
+        // The agent drafts the follow-up in the background; the panel shows it when it is ready.
+        await loadRej();
+        if (r.rejection?.agent) void postJson("/rejection/draft", { id: r.rejection.id }).catch(() => {}).finally(() => void loadRej());
+      }
+      if (decision === "reopen") void loadRej();
       setData((d) => d && { ...d, decisions: r.decisions, job: r.job });
       setEdits({}); setPageEdits({}); setNote("");
       setResult({ ok: true, text: decision === "approve" ? "Approved. The abstract is final; download it below."
-        : decision === "reject" ? "Rejected." : decision === "reopen" ? "Reopened for changes." : "Saved. The read is kept beside every change." });
+        : decision === "reject" ? "Rejected. It now waits for the person who handles that reason." : decision === "reopen" ? "Reopened for changes." : "Saved. The read is kept beside every change." });
       onChanged();
     } catch (e) {
       setResult({ ok: false, text: (e as Error).message.replace(/^\/decide failed \(HTTP \d+\): /, "").replace(/^\{"[^"]*":\s*"?|"?\}$/g, "") });
@@ -409,10 +422,15 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
             <h3>{decided ? "Change the decision" : "Decide"}</h3>
             {dirty && <p className="muted small">Unsaved changes on {Object.keys(edits).length} section{Object.keys(edits).length === 1 ? "" : "s"}
               {Object.keys(pageEdits).length ? ` and ${Object.keys(pageEdits).length} flagged page${Object.keys(pageEdits).length === 1 ? "" : "s"}` : ""}; the read is kept beside each one.</p>}
-            {!decided && <label className="field">
+            {!decided && !rejecting && <label className="field">
               <span className="field-label">Note</span>
-              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional — what you checked, or why you rejected it" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional — what you checked" />
             </label>}
+            {decided === "rejected" && job.rejection && (() => {
+              const r = rej?.rejections.find((x) => x.id === job.rejection!.id);
+              return r ? <RejectionPanel view={rej} rejection={r} onChanged={() => { void loadRej(); onChanged(); }} /> : null;
+            })()}
+            {rejecting && !decided && <RejectForm view={rej} busy={busy} onCancel={() => setRejecting(false)} onReject={(reason, n) => void save("reject", { reason, note: n })} />}
             {result && <div className={`banner ${result.ok ? "ok" : "error"}`}>{result.text}</div>}
             <div className="actions">
               {decided ? (
@@ -423,7 +441,7 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
                 {mayApprove && <>
                   <button className="primary" disabled={busy || toDo > 0 || secondBlock} title={toDo ? `${toDo} item(s) still to check` : secondBlock ? "A second person approves" : undefined}
                     onClick={() => void save("approve")}>{busy ? "Recording…" : "Approve the abstract"}</button>
-                  <button className="ghost" disabled={busy} onClick={() => void save("reject")}>Reject</button>
+                  {!rejecting && <button className="ghost" disabled={busy} onClick={() => setRejecting(true)}>Reject…</button>}
                 </>}
               </>}
             </div>

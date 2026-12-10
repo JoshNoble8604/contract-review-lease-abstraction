@@ -117,6 +117,23 @@ In the app: reviewers check reads (the **To check** tab, **Check the read**); **
 the reads against those checks and against what reviewers corrected. Each check is a file of its own
 (`checks/<id>/<time>.json`) and never edited.
 
+## Rejections
+
+A rejection needs a reason (`lib/rejections.ts`) and a note of at least 10 characters. Each one is
+written to `rejections/<id>.json` and to the log in KV (`rejections`, newest 2,000), and the job
+carries `rejection: { code, status, owner }` for the queue. It goes to the person named for its
+reason in the policy (`reject_owners`), otherwise to any approver (any admin for "terms conflict"
+and "read too wrong"). Only they, or an admin, can resolve it, with a note. Reopening withdraws it.
+
+The draft: the app calls CON-API `contract_rejected` (POST `/rejection/draft`, also sent right
+after a reject). CON-API's sixth branch writes a brief (script-2), asks the model for a short
+message (merlin-generation-2), checks it is JSON with a subject and body (script-3) and replies.
+Nothing is sent from Tray. A failed draft is kept on the rejection with the error; "Draft again"
+retries. Cost: one model call per draft, no OCR pages.
+
+For improving the reading, use Metrics → **Download the log (CSV)**; the `about_the_read` column
+marks "The read is too wrong to correct" rejections.
+
 ## The audit log
 
 Every upload, decision, check, re-read, delete, settings save and refused request is an event,

@@ -15,6 +15,10 @@
  *                  contract_review:<job_id> when it finished: the link to the review file, or
  *                  { ok: false, pending: true } while it is still reading;
  *   contract_forget  { job_ids: up to 20 } deletes those keys, when the app deletes a contract;
+ *   contract_rejected  { rejection_id, job_id, file_name, reason, reason_label, next, task, note,
+ *                  facts } asks the agent to draft the follow-up a rejection calls for (the request
+ *                  for the signed copy, the missing pages, ...). It replies with { ok, subject, body,
+ *                  to_hint }; nothing is sent from Tray, the person who handles it sends it;
  *   invalid        a known action with a malformed body (invalid_reason says what is wrong);
  *   unknown        anything else.
  */
@@ -24,7 +28,7 @@ exports.read = function (t) {
   t = t || {};
   var b = (t.body && typeof t.body === 'object') ? t.body : (t.data && typeof t.data === 'object') ? t.data : t;
   var requested = String(b.action || '').toLowerCase();
-  var action = ['contract', 'contract_status', 'contract_forget'].indexOf(requested) !== -1 ? requested : 'unknown';
+  var action = ['contract', 'contract_status', 'contract_forget', 'contract_rejected'].indexOf(requested) !== -1 ? requested : 'unknown';
   var why = '';
   var out = {};
 
@@ -68,6 +72,29 @@ exports.read = function (t) {
     var ids = Array.isArray(b.job_ids) ? b.job_ids.map(function (x) { return String(x == null ? '' : x).trim(); }) : [];
     if (!ids.length || ids.length > 20 || ids.some(function (x) { return !ID.test(x); })) { why = 'job_ids must list 1 to 20 job ids'; }
     else { out = { storage_keys: ids.map(function (x) { return 'contract_review:' + x; }) }; }
+  }
+
+  if (action === 'contract_rejected') {
+    var TASKS = ['request_executed_copy', 'request_complete_copy', 'confirm_property', 'request_current_version', 'request_missing_term', 'conflict_summary'];
+    var rid = String(b.rejection_id == null ? '' : b.rejection_id).trim();
+    var rjob = String(b.job_id == null ? '' : b.job_id).trim();
+    var task = String(b.task || '');
+    var note = String(b.note == null ? '' : b.note).trim();
+    if (!/^[\w-]{6,90}$/.test(rid)) { why = 'rejection_id is required'; }
+    else if (!ID.test(rjob)) { why = 'job_id is required (letters, digits, - and _)'; }
+    else if (TASKS.indexOf(task) === -1) { why = 'task must be one of ' + TASKS.join(', '); }
+    else if (note.length < 10) { why = 'note must say what is wrong'; }
+    else {
+      // Facts: short strings only (parties, premises, dates as read); anything else is dropped.
+      var facts = {};
+      var raw = (b.facts && typeof b.facts === 'object') ? b.facts : {};
+      Object.keys(raw).slice(0, 20).forEach(function (k) {
+        if (/^[a-z_]{2,40}$/.test(k) && typeof raw[k] === 'string' && raw[k].trim()) { facts[k] = raw[k].trim().slice(0, 200); }
+      });
+      out = { rejection_id: rid, job_id: rjob, file_name: String(b.file_name || '').slice(0, 200), doc_type: String(b.doc_type || '').slice(0, 60),
+        reason: String(b.reason || '').slice(0, 40), reason_label: String(b.reason_label || '').slice(0, 120), next: String(b.next || '').slice(0, 400),
+        task: task, note: note.slice(0, 1000), facts: facts };
+    }
   }
 
   if (why) { action = 'invalid'; }

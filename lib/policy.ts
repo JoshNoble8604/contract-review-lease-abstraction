@@ -19,6 +19,8 @@ export type PolicyDoc = {
   /** Approved and rejected contracts are deleted this many days after the decision; 0 keeps them. */
   retention_days: number;
   names: Record<string, string>;
+  /** Who handles each rejection reason (reason code → user id); a reason not named goes to its role. */
+  reject_owners?: Record<string, string>;
 };
 
 export type PolicyRecord = { version: number; policy: PolicyDoc; saved_by: string; saved_at: string; note: string; changes: string[] };
@@ -56,6 +58,8 @@ export function problemWith(p: any): string {
   if (typeof p.second_person !== "boolean") return "the second-person rule is not on or off";
   if (!Number.isInteger(p.retention_days) || p.retention_days < 0 || p.retention_days > MAX_RETENTION_DAYS) return "the retention period is not a whole number of days";
   if (!p.names || typeof p.names !== "object") return "the names are unreadable";
+  if (p.reject_owners !== undefined && (!p.reject_owners || typeof p.reject_owners !== "object"
+    || !Object.values(p.reject_owners).every((x) => typeof x === "string" && ID_RE.test(x)))) return "the rejection owners are not user ids";
   return "";
 }
 
@@ -114,7 +118,11 @@ export function normalise(d: PolicyDoc): PolicyDoc {
   const reviewers = d.reviewers === "*" ? "*" : [...new Set(d.reviewers)].filter((x) => !admins.includes(x) && !approvers.includes(x));
   const listed = new Set([...admins, ...approvers, ...(reviewers === "*" ? [] : reviewers)]);
   const names = Object.fromEntries(Object.entries(d.names ?? {}).filter(([k, v]) => listed.has(k) && String(v).trim()).map(([k, v]) => [k, String(v).trim().slice(0, 80)]));
-  return { admins, approvers, reviewers, second_person: !!d.second_person, retention_days: Math.trunc(d.retention_days), names };
+  // A rejection reason can only go to an approver or an admin: anyone else is dropped (back to the role).
+  const handlers = new Set([...admins, ...approvers]);
+  const reject_owners = Object.fromEntries(Object.entries(d.reject_owners ?? {}).filter(([, v]) => handlers.has(v)));
+  return { admins, approvers, reviewers, second_person: !!d.second_person, retention_days: Math.trunc(d.retention_days), names,
+    ...(Object.keys(reject_owners).length ? { reject_owners } : {}) };
 }
 
 /** What changed between two versions, in words for the history. */
@@ -134,6 +142,10 @@ export function changesBetween(a: PolicyDoc, b: PolicyDoc): string[] {
   if ((a.reviewers === "*") !== (b.reviewers === "*")) out.push(b.reviewers === "*" ? "anyone signed in may review" : "only listed people may review");
   if (a.second_person !== b.second_person) out.push(b.second_person ? "a second person must approve" : "second-person approval off");
   if (a.retention_days !== b.retention_days) out.push(b.retention_days ? `decided contracts deleted after ${b.retention_days} days` : "decided contracts kept until deleted");
+  const ro = a.reject_owners ?? {}, rn = b.reject_owners ?? {};
+  for (const code of new Set([...Object.keys(ro), ...Object.keys(rn)])) {
+    if (ro[code] !== rn[code]) out.push(`"${code.replace(/_/g, " ")}" rejections go to ${rn[code] ? name(rn[code]) : "any of its role"}`);
+  }
   return out;
 }
 

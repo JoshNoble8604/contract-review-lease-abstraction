@@ -66,8 +66,34 @@ changes, so blanks there are normal.
 
 An approver presses **Approve the abstract** once nothing is left to check. If your organisation
 has turned on the second-person rule, someone who corrected the contract cannot also approve it.
-**Reopen for changes** takes an approved contract back for editing; **Reject** marks one that
-should not be used.
+**Reopen for changes** takes an approved contract back for editing. To stop a contract that cannot
+be used, see Rejecting below.
+
+## Rejecting
+
+Reject when the document cannot be abstracted as it is: not when values are wrong (correct those).
+**Reject…** asks for a reason and a note saying what is wrong; both are required.
+
+| Reason | Who handles it | What happens next |
+|---|---|---|
+| Unsigned or a draft | an approver | The agent drafts a request for the signed, dated copy |
+| Pages missing or unreadable | an approver | The agent drafts a request for a complete, legible copy |
+| A key term is not in the document | an approver | The agent drafts a request for the side letter or schedule that sets it |
+| Superseded by a newer version | an approver | The agent drafts a request for the version in force |
+| Terms conflict with another document | an admin | The agent drafts a note for the legal team |
+| Wrong store or property | an approver | The agent drafts a question for the property team |
+| Not a lease document | an approver | File it where it belongs |
+| Already on file | an approver | Nothing to do |
+| The read is too wrong to correct | an admin | Logged to improve the reading |
+| Something else | an approver | Read the note |
+
+An admin can name one person per reason on the Approval policy page (**Who handles rejections**).
+The rejected contract waits in that person's **Rejections to resolve** view (also in the sidebar).
+They open it, copy the agent's draft and send it themselves (nothing is sent from the app), then
+**Mark resolved** with what was done. Reopening a rejected contract withdraws its rejection.
+
+Every rejection is kept in a log. Metrics shows the reasons and the notes on reads too wrong to
+correct, and **Download the log (CSV)** gives every rejection with its note and resolution.
 
 ## Reading it again
 

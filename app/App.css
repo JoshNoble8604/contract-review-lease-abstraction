@@ -504,3 +504,19 @@ h1 .help-btn svg { width: 18px; height: 18px; }
 .tour-skip:hover { color: var(--ink); text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .tour-spotlight { transition: none; } }
 
+
+/* Rejecting a contract: the reason form, and the rejection on a rejected contract. */
+.reject-form, .rejection { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--control-r); background: var(--bg); display: grid; gap: 6px; }
+.reject-form h3, .rejection h3 { margin: 0; font-size: 14px; }
+.reject-form textarea, .rejection textarea { width: 100%; resize: vertical; }
+.reject-about { margin: 0; line-height: 1.5; }
+.rejection.open { border-left: 2px solid var(--amber); }
+.rejection-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.rejection-note { margin: 0; font-size: 14px; }
+.rejection p { margin: 0; }
+.agent-draft { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--control-r); background: var(--panel); display: grid; gap: 6px; }
+.agent-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.draft-body { margin: 0; white-space: pre-wrap; font-family: var(--font-sans); font-size: 13.5px; line-height: 1.5; max-height: 320px; overflow-y: auto; }
+.bad-text { color: var(--red); }
+.panel-head-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.panel-head-line h2 { margin: 0; }
