@@ -1,7 +1,7 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { audit, refuse } from "../lib/events";
 import { z } from "zod";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { correctors } from "../lib/policy";
 import { ID_RE, StoreBusy, hasDecisions, jobKey, readFile, saveJob, type Job } from "../lib/jobs";
 import { applyDecisions, emptyDecisions, openFlags, type Decisions, type SectionEdit, docTypeOf, mergeEdit } from "../lib/abstract";
@@ -12,6 +12,9 @@ import { edit } from "../lib/editInput";
 import { reviewStats } from "../lib/checks";
 import { MIN_NOTE, REJECT_CODES, factsFrom, ownerFor, reasonOf, type Rejection } from "../lib/rejections";
 import { putRejection, readRejections, rejectionPath } from "../lib/rejectionStore";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // A reviewer's decision on a contract: their changes to sections (values corrected, words picked or
 // boxed on the page, rent periods or options added or taken out, sections confirmed), what they

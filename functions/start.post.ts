@@ -1,11 +1,14 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { audit } from "../lib/events";
 import { z } from "zod";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { MAX_PAGE_FILES, pagePath, partPath, startRun } from "../lib/run";
 import { eachPart, loadPdf, type Part } from "../lib/split";
 import { ID_RE, addToIndex, getFile, jobKey, saveJob, type Job } from "../lib/jobs";
 import { store } from "../lib/store";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // Start a review. Joins the uploaded slices, splits the PDF into parts of at most 20 pages
 // (Merlin IDP's limit per read; Tray cannot split a PDF), keeps the parts, and starts CON-P

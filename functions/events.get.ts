@@ -1,7 +1,10 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { recentEvents, verifyChain } from "../lib/events";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // The audit log, newest first, for admins: every decision, refusal, upload, re-read, delete,
 // check and settings save, and whether the events shown hang together.

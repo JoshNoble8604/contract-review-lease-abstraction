@@ -1,8 +1,14 @@
-import { POLICY_KEY, REFUSED, can, effective, type Action, type Effective } from "./policy";
+import { APP_ROLES, POLICY_KEY, REFUSED, can, effective, rolesOf, type Action, type Effective } from "./policy";
 import { audit } from "./events";
 
 // Every function that reads or changes a contract asks here first. The decision is made on the
-// server from the signed-in Tray user and the stored policy, never from anything the browser says.
+// server from the signed-in Tray user and the Helix roles the platform says they hold, never from
+// anything the browser says.
+
+/** Exported as `access` by every contract route: the platform refuses (403), before the handler
+ *  runs, someone who can open the app but holds none of its Helix roles. `helix dev`'s built-in
+ *  user holds every declared role. */
+export const APP_USERS = { allowRoles: [...APP_ROLES] };
 
 export const userOf = (ctx: any): string => String(ctx.userId ?? ctx.identity?.user?.id ?? "");
 
@@ -30,10 +36,10 @@ export async function policyOr503(ctx: any): Promise<Effective> {
 export async function requireCan(ctx: any, action: Action): Promise<{ user: string; policy: Effective }> {
   const user = userOf(ctx);
   const policy = await policyOr503(ctx);
-  if (!can(policy, user, action, ctx.config)) {
+  if (!can(policy, user, action, ctx.config, rolesOf(ctx))) {
     ctx.log.warn("Refused", { action, user, policy_ok: policy.ok });
     await audit(ctx, { by: user || "signed out", action: "refused", target: String(ctx.path ?? ""), ok: false, detail: `needs ${action}` });
-    ctx.error(403, policy.ok ? REFUSED[action] : `The admin controls failed their check (${policy.problem}); an admin named in the project settings must save them again.`);
+    ctx.error(403, policy.ok ? REFUSED[action] : `The admin controls failed their check (${policy.problem}); an admin named in the project settings must save the approval policy again.`);
   }
   return { user, policy };
 }

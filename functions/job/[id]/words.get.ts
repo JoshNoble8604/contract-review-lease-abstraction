@@ -1,8 +1,11 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../../../lib/access";
+import { APP_USERS, requireCan } from "../../../lib/access";
 import { ID_RE, STORE_BUSY, StoreBusy, readFile } from "../../../lib/jobs";
 import { store } from "../../../lib/store";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // The page words of a review (every word with its box, for outlining and picking values), in
 // slices of about 400 KB: a long record's words would not fit in one response. Slice 0 says how

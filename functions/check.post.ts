@@ -1,6 +1,6 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { audit, refuse } from "../lib/events";
 import { ID_RE, StoreBusy, jobKey, readFile, type Job } from "../lib/jobs";
 import { applyDecisions, emptyDecisions } from "../lib/abstract";
@@ -9,6 +9,9 @@ import { edit } from "../lib/editInput";
 import { SECTION_ID_RE } from "../lib/schema";
 import { schemaVersion } from "../lib/schemaStore";
 import { store } from "../lib/store";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // Save a person's check of a read (the To check tab, "Check the read"). The person sends what the
 // pages say, as edits to the read; the labels are worked out here against the read itself, never

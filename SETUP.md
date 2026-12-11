@@ -57,7 +57,7 @@ Then edit `config` in `helix.config.ts`:
 | Value | Set it to |
 |---|---|
 | `contractsApiUrl` | `https://<project id>-api.trayapp.io/contracts-api` |
-| `admins` | Your Tray user id (comma-separated for several). These people can always open and repair Approval policy |
+| `admins` | Your Tray user id (comma-separated for several). These people can always do everything, and repair the Approval policy |
 | `merlinMonthlyPages` | Your Merlin IDP pages per month (1,000 by default); the app alerts at 80% and 100% |
 | `workspaceId` | Your Tray workspace id (the same as above) |
 
@@ -73,17 +73,18 @@ helix deploy --wait
 The first deploy creates the Helix project and writes its `projectId` into `helix.config.ts`, and
 prints the app's address. Commit that change.
 
-Optional: to manage who can open the app from its own Approval policy page, set `helixProjectId`
-in `config` to that project id, create another HTTP Bearer Token authentication holding a Tray
-API token, `helix auth add trayapi <its id>`, and deploy again. Without it, manage access in
-Helix.
+Then set `helixProjectId` in `config` to that project id, create another HTTP Bearer Token
+authentication holding a Tray API token, `helix auth add trayapi <its id>`, and deploy again. The
+Approval policy page uses it to list who holds which role, and to give rejection reasons only to
+approvers and admins. Without it the page says Helix could not be read, and roles still work.
 
 ## 5. First run
 
-1. Open the app and sign in with Tray. Until Approval policy are saved, only the `admins` from
-   step 3 can use the app. Open **Approval policy** and list your reviewers, approvers and admins.
-   Keep the app's access in Helix on named people rather than "all workspace members". Optionally require a second person to approve, and set how long decided
-   contracts are kept.
+1. Give people their roles on the Helix project's **Access Control** tab: Reviewer, Approver,
+   Fields editor or Admin (declared in `helix.config.ts`; a change applies on their next request).
+   Give yourself Admin too: the `admins` from step 3 can always use the app, but the platform only
+   lets in people holding a role. Then open **Approval policy**: optionally require a second
+   person to approve, set how long decided contracts are kept, and who handles each rejection.
 2. Upload a short test document that is not a customer lease. It is read in about a minute per
    20 pages. The queue shows it as **Needs review** when done.
 3. **Check the masking.** In Tray, open that run's execution log for each workflow (CON-READ and

@@ -16,8 +16,8 @@ export const setTourOff = (off: boolean) => { try { if (off) localStorage.setIte
 type Step = { target?: string; title: string; body: string };
 
 /** role: "reviewer", "approver", "admin", or "" (not listed). */
-export function steps(role: string, settingsAdmin: boolean): Step[] {
-  const canSettings = role === "admin" || settingsAdmin;
+export function steps(role: string, settingsAdmin: boolean, fieldsEditor = false): Step[] {
+  const canSettings = role === "admin" || settingsAdmin || fieldsEditor;
   const decide = role === "admin" || role === "approver"
     ? "You can approve or reject the abstract, and reopen a decided contract."
     : role === "reviewer" ? "You can correct the abstract and save it; an approver approves it."
@@ -32,9 +32,9 @@ export function steps(role: string, settingsAdmin: boolean): Step[] {
     { target: '[data-tour="upload"]', title: "Add contracts", body: "Upload a PDF here or drag it anywhere onto the page. It is read in a few minutes, longer for a long lease; the Why column shows how far it has got." },
     { target: '[data-tour="nav-settings"]', title: "Settings", body: canSettings
       ? "You can change the fields: rename or guide a built-in one, hide one you do not need, or add your own fields and sections. Every change is versioned with who made it."
-      : "The fields and the approval policy in force. You can read them; an admin changes them." },
+      : "The fields and the approval policy in force. You can read them; a fields editor or an admin changes them." },
     { target: '[data-tour="help"]', title: "Not sure what something means?", body: "The ? buttons explain the part of the screen they sit beside, in plain words." },
-    { target: '[data-tour="account"]', title: "You and your role", body: "Who you are signed in as and your role. Click it to see the approval policy and what each role may do." },
+    { target: '[data-tour="account"]', title: "You and your role", body: "Who you are signed in as and your role. Roles are given on this app's Access Control tab in Helix; click here to see who holds which and what each may do." },
     { target: '[data-tour="tour-button"]', title: "Replay this any time", body: "The Tour button opens this walkthrough again. Tick the box below if you would rather it did not open when you come back." },
   ];
 }
@@ -42,10 +42,10 @@ export function steps(role: string, settingsAdmin: boolean): Step[] {
 type Rect = { top: number; left: number; width: number; height: number };
 const PAD = 8, CARD_W = 396, MIN_CARD_SPACE = 280;
 
-export default function Tour({ role, settingsAdmin, onClose }: { role: string; settingsAdmin: boolean; onClose: (off: boolean) => void }) {
+export default function Tour({ role, settingsAdmin, fieldsEditor = false, onClose }: { role: string; settingsAdmin: boolean; fieldsEditor?: boolean; onClose: (off: boolean) => void }) {
   // Steps whose target is not on screen are dropped: a spotlight over nothing reads as a bug.
   const [all, setAll] = useState<Step[]>([]);
-  useLayoutEffect(() => { setAll(steps(role, settingsAdmin).filter((s) => !s.target || document.querySelector(s.target))); }, [role, settingsAdmin]);
+  useLayoutEffect(() => { setAll(steps(role, settingsAdmin, fieldsEditor).filter((s) => !s.target || document.querySelector(s.target))); }, [role, settingsAdmin, fieldsEditor]);
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const [dontShow, setDontShow] = useState(tourOff());

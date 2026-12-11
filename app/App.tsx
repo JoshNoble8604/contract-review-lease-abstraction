@@ -17,9 +17,9 @@ import { BarChart3, Compass, Undo2, Inbox, ListChecks, Moon, PanelLeft, RefreshC
 
 type Tab = Bucket | "all" | "to_check" | "to_resolve";
 type Page = "queue" | "metrics" | "fields" | "policy";
-/** What the admin controls let the signed-in person do (from /me; every function checks again). */
-export type Me = { user_id: string; role: string; settings_admin: boolean; second_person: boolean; policy_ok: boolean; policy_problem: string;
-  can: { view: boolean; review: boolean; approve: boolean; delete: boolean; admin: boolean } };
+/** Who is signed in, their Helix roles, and what those let them do (from /me; every function checks again). */
+export type Me = { user_id: string; name: string; roles: string[]; role: string; settings_admin: boolean; second_person: boolean; policy_ok: boolean; policy_problem: string;
+  can: { view: boolean; review: boolean; approve: boolean; fields: boolean; delete: boolean; admin: boolean } };
 // Each slice travels base64 in a JSON body; the platform refuses bodies much over 1 MB.
 const SLICE = 512 * 1024;
 
@@ -40,7 +40,31 @@ function elapsed(iso: string): string {
 }
 const idFromHash = () => (location.hash.match(/^#case\/([\w-]+)$/) ?? [])[1] ?? null;
 
+/**
+ * Someone who can open the app but holds none of its Helix roles: every other route refuses them
+ * (APP_USERS in lib/access.ts), so say why and how to get one instead.
+ */
 export default function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [meError, setMeError] = useState("");
+  useEffect(() => { void getJson<Me>("/me").then(setMe).catch((e) => setMeError((e as Error).message)); }, []);
+  if (meError) return <main className="no-role"><h1>Contract review</h1><p role="alert">{meError}</p></main>;
+  if (!me) return <main className="no-role"><p className="muted">Loading…</p></main>;
+  if (!me.can.view) {
+    return (
+      <main className="no-role">
+        <h1>Contract review</h1>
+        <p>{me.name ? `${me.name}, you` : "You"} don't have a role in this app yet.</p>
+        <p>An admin gives you one on the app's <strong>Access Control</strong> tab in Helix: Reviewer, Approver, Fields editor or Admin.
+          It applies as soon as they save it; then reload this page.</p>
+        <p className="muted small">Your user id, if they ask for it: <code>{me.user_id || "unknown"}</code></p>
+      </main>
+    );
+  }
+  return <Workspace first={me} />;
+}
+
+function Workspace({ first }: { first: Me }) {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "dark");
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
@@ -60,7 +84,7 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   // The ⋯ menu on a row (also opened by right-clicking the row).
   const [menu, setMenu] = useState<{ job: Job; x: number; y: number } | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMe] = useState<Me | null>(first);
   const [page, setPage] = useState<Page>("queue");
   const showAdmin = page === "policy";
   // The sidebar: open on a wide screen, remembered; on a narrow one it slides over the page.
@@ -77,7 +101,17 @@ export default function App() {
   const go = (p: Page) => { open(null); setPage(p); if (narrow()) setNavOpen(false); };
   // The guided tour: once per visit on the queue, once the contracts are in (it points at a row).
   const [tour, setTour] = useState(false);
-  const closeTour = (off: boolean) => { markShownThisVisit(); setTourOff(off); setTour(false); };
+  // Whether the tour opens by itself follows the person (saved per user), with this browser as a fallback.
+  const [tourPref, setTourPref] = useState<"on" | "off">(() => (tourOff() ? "off" : "on"));
+  useEffect(() => {
+    void getJson<{ ok: boolean; prefs: { tour?: "on" | "off" } }>("/prefs")
+      .then((r) => { const t = r.ok && r.prefs.tour ? r.prefs.tour : (tourOff() ? "off" : "on"); setTourPref(t); setTourOff(t === "off"); })
+      .catch(() => {});
+  }, []);
+  const closeTour = (off: boolean) => {
+    markShownThisVisit(); setTourOff(off); setTour(false);
+    if ((off ? "off" : "on") !== tourPref) { setTourPref(off ? "off" : "on"); void postJson("/prefs", { tour: off ? "off" : "on" }).catch(() => { /* kept in this browser regardless */ }); }
+  };
   const openTour = () => { go("queue"); setMenu(null); window.setTimeout(() => setTour(true), 150); };
   const [checks, setChecks] = useState<Map<string, CheckSummary>>(new Map());
   const loadChecks = useCallback(() => getJson<{ checks: CheckSummary[] }>("/checks").then((r) => setChecks(new Map(r.checks.map((c) => [c.job_id, c])))).catch(() => {}), []);
@@ -180,8 +214,8 @@ export default function App() {
   const leases = done.filter((j) => j.doc_type === "Lease").length;
   // Opens by itself once per visit, on the queue with contracts listed, unless turned off.
   useEffect(() => {
-    if (me?.can.view && jobs && page === "queue" && !openId && rows.length > 0 && !tourOff() && !shownThisVisit()) setTour(true);
-  }, [me, jobs, page, openId, rows.length]);
+    if (me?.can.view && jobs && page === "queue" && !openId && rows.length > 0 && tourPref === "on" && !shownThisVisit()) setTour(true);
+  }, [me, jobs, page, openId, rows.length, tourPref]);
 
   return (
     <div className={`app${navOpen ? "" : " nav-collapsed"}`}>
@@ -208,11 +242,11 @@ export default function App() {
         {me && (
           <div className="side-foot" data-tour="account">
             <button className="side-you" onClick={() => go("policy")}
-              title={`Signed in as ${me.user_id || "unknown"}. Roles are set on the Approval policy page by an admin.`}>
+              title={`Signed in as ${me.name || me.user_id || "unknown"}. Roles are given on the app's Access Control tab in Helix.`}>
               <span className="side-avatar"><UserRound /></span>
               <span className="side-text">
-                <span>You</span>
-                <span className="eyebrow">{me.role ? ROLE_NAME[me.role] ?? me.role : "No role"}{me.settings_admin && me.role !== "admin" ? " · Settings admin" : ""}</span>
+                <span>{me.name || "You"}</span>
+                <span className="eyebrow">{me.settings_admin && !me.roles.includes("admin") ? "Admin · settings" : me.roles.length ? me.roles.map((r) => ROLE_NAME[r] ?? r).join(", ") : "No role"}</span>
               </span>
             </button>
           </div>
@@ -370,12 +404,12 @@ export default function App() {
       )}
       </div>
       </div>
-      {tour && <Tour role={me?.role ?? ""} settingsAdmin={!!me?.settings_admin} onClose={closeTour} />}
+      {tour && <Tour role={me?.role ?? ""} settingsAdmin={!!me?.settings_admin} fieldsEditor={!!me?.roles.includes("fields_editor")} onClose={closeTour} />}
     </div>
   );
 }
 
-const ROLE_NAME: Record<string, string> = { admin: "Admin", approver: "Approver", reviewer: "Reviewer", viewer: "Viewer" };
+const ROLE_NAME: Record<string, string> = { admin: "Admin", approver: "Approver", reviewer: "Reviewer", fields_editor: "Fields editor" };
 
 function SideItem({ icon, label, active, onClick, badge, badgeTitle }: {
   icon: React.ReactNode; label: string; active: boolean; onClick: () => void; badge?: number; badgeTitle?: string;

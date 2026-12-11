@@ -1,11 +1,14 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../../lib/access";
+import { APP_USERS, requireCan } from "../../lib/access";
 import { ID_RE, STORE_BUSY, StoreBusy, hasDecisions, jobKey, readFile, type Job } from "../../lib/jobs";
 import { refreshJob } from "../../lib/collect";
 import { emptyDecisions, type Decisions } from "../../lib/abstract";
 import { store } from "../../lib/store";
 import { schemaVersion } from "../../lib/schemaStore";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // One job, as the app holds it, and once it is ready, the review (without its page words, which
 // job/<id>/words serves in slices) and the decisions on it. Results are collected from Tray by the

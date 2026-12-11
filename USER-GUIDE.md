@@ -127,7 +127,7 @@ held, week by week and by document type.
 
 ## Changing what is read
 
-On the **Fields** page an admin can:
+On the **Fields** page a fields editor or an admin can:
 
 - give a built-in field the name your team uses, or add guidance on where your contracts state it
   (what the AI is already told is shown in grey and kept);
@@ -143,7 +143,9 @@ to apply the new ones. That reuses the pages already read, so it costs nothing e
 | Role | Can |
 |---|---|
 | Reviewer | upload, check and correct, save, read again |
-| Approver | everything a reviewer can, and approve, reject or reopen |
-| Admin | everything, delete contracts, manage people in **Approval policy**, change the **Fields**, and see the audit log (on the Approval policy page) |
+| Approver | everything a reviewer can, and approve, reject, reopen and resolve rejections |
+| Fields editor | change the sections and fields on the **Fields** page |
+| Admin | everything, delete contracts, change the **Approval policy**, and see the audit log (on the Approval policy page) |
 
-Ask an admin if you cannot open the app or need a different role.
+Roles are given on the app's **Access Control** tab in Helix; the Approval policy page shows who
+holds which. If the app says you don't have a role, send an admin the user id it shows you.

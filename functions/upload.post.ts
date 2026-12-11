@@ -1,8 +1,11 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { ID_RE, getFile, newId } from "../lib/jobs";
 import { store } from "../lib/store";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // One slice of a contract PDF. Long contracts (hundreds of pages of scans) are far over what one
 // request may carry (the platform refuses bodies much over 1 MB), so the browser sends the file

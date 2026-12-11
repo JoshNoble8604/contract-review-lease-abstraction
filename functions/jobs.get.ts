@@ -1,6 +1,9 @@
 import { defineFunction } from "@trayai/helix-sdk";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { INDEX_KEY, readJobs } from "../lib/jobs";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // The contracts reviewed so far, newest first.
 export default defineFunction(async (ctx) => {

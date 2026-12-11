@@ -16,14 +16,22 @@ export default defineConfig({
   //   helix auth add contractsapi <id>  an HTTP Bearer Token authentication holding the Tray
   //                                     project's API Management client token (required);
   //   helix auth add trayapi <id>       an HTTP Bearer Token authentication holding a Tray API
-  //                                     token (optional: manage app access from Admin controls).
+  //                                     token (lists who holds which role on Approval policy).
+  // Helix platform roles, given to people on the project's Access Control tab (lib/policy.ts says
+  // what each may do; every contract route needs one).
+  roles: {
+    reviewer: "Reviewer",
+    approver: "Approver",
+    fields_editor: "Fields editor",
+    admin: "Admin",
+  },
   authentications: {},
   config: {
     // https://<Tray project id>-api.trayapp.io/contracts-api, once the Tray project is imported.
     contractsApiUrl: "",
-    // Tray user ids (comma-separated) who may always open and repair Admin controls.
+    // Tray user ids (comma-separated) who may always do everything and repair the Approval policy.
     admins: "",
-    // This app's Helix project id, for managing who can open it from Admin controls (optional).
+    // This app's Helix project id (after the first deploy), to list who holds which role.
     helixProjectId: "",
     // Merlin IDP pages the workspace may read a month; alerts at 80% and 100%.
     merlinMonthlyPages: "1000",

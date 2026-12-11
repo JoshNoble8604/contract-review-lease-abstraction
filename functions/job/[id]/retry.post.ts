@@ -1,10 +1,13 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { audit, refuse } from "../../../lib/events";
 import { z } from "zod";
-import { requireCan } from "../../../lib/access";
+import { APP_USERS, requireCan } from "../../../lib/access";
 import { ID_RE, getFile, jobKey, saveJob, type Job } from "../../../lib/jobs";
 import { startRun } from "../../../lib/run";
 import { store } from "../../../lib/store";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // Read a contract again, from the parts already kept: for a run that failed or stalled, or a
 // finished one a reviewer wants read afresh. The previous review and any decisions on it are set

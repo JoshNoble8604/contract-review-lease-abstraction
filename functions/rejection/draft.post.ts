@@ -1,11 +1,14 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../../lib/access";
+import { APP_USERS, requireCan } from "../../lib/access";
 import { audit } from "../../lib/events";
 import { reasonOf, type AgentDraft } from "../../lib/rejections";
 import { putRejection, readRejections, rejectionPath } from "../../lib/rejectionStore";
 import { store } from "../../lib/store";
 import { callContractsApi } from "../../lib/trayapi";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // Ask the Tray agent (CON-API contract_rejected → CON-REJECT) to draft the follow-up a rejection
 // calls for: the request for the signed copy, the missing pages, the version in force, and so on.

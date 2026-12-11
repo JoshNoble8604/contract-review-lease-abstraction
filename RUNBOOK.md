@@ -90,6 +90,8 @@ Rules worth knowing when reading results:
 | Upload refused | Over 100 MB, or not a PDF. Split the PDF and upload each part |
 | Merlin IDP allowance reached | Ask Tray for a higher allowance. Reading contracts again still works |
 | "The app is locked" | The approval policy failed its check: one of the `admins` in `helix.config.ts` opens **Approval policy** and saves it |
+| "You don't have a role in this app yet" | Give the person a role on the app's **Access Control** tab in Helix; it applies on their next request |
+| Approval policy says "Helix could not be read" | The `trayapi` authentication is missing or its token expired; roles still work, only the list and the owner check need it |
 | "Every new contract is held for review" | The saved field settings failed their check: an admin opens **Fields** and saves |
 | Nothing is collected | Check the `contractsapi` authentication still holds a valid client token (API Management → clients). To rotate: create a new client, update the authentication |
 

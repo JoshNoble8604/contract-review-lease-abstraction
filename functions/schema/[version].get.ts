@@ -1,7 +1,10 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../../lib/access";
+import { APP_USERS, requireCan } from "../../lib/access";
 import { schemaVersion } from "../../lib/schemaStore";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // One saved version of the sections and fields (0: the built-in list), to look at or start a new
 // version from.

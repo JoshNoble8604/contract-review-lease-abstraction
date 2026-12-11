@@ -1,10 +1,13 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { audit, refuse } from "../lib/events";
 import { z } from "zod";
-import { requireCan } from "../lib/access";
+import { APP_USERS, requireCan } from "../lib/access";
 import { EMPTY_SETTINGS, MAX_CUSTOM, MAX_CUSTOM_SECTIONS, SCHEMA_HISTORY_KEY, SCHEMA_KEY, compileSettings, normaliseSettings, schemaPath, settingsChanges, type SchemaHistoryEntry, type SchemaRecord } from "../lib/schema";
 import { currentSchema } from "../lib/schemaStore";
 import { store } from "../lib/store";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // Save a new version of the field settings (the Fields page). Admins only. The built-in sections
 // and fields are never sent or stored: only names to show, added guidance, hidden fields, and the
@@ -25,7 +28,7 @@ export const input = z.object({
 });
 
 export default defineFunction<typeof input>(async (ctx) => {
-  const { user } = await requireCan(ctx, "admin");
+  const { user } = await requireCan(ctx, "fields");
   const no = (status: number, message: string) => refuse(ctx, { by: user, action: "fields.save", target: "fields" }, status, message);
   const current = await currentSchema(ctx);
   if (current.version !== ctx.input.expect_version) {

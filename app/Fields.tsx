@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { getJson, postJson } from "./api";
 import type { BuiltinOverride, BuiltinRow, CustomFieldDef, CustomSectionDef, FieldSettings, FieldType } from "@project/lib/schema";
 
-// Fields: what admins change about the fields without code.
+// Fields: what fields editors and admins change about the fields without code.
 // The built-in sections and fields stay as built: an admin gives a field the name their team uses,
 // adds to what the AI is told about where it is printed, or hides one nothing needs. Fields of
 // their own go in a built-in section or a section of their own. Every save is a new version that

@@ -15,8 +15,9 @@ const { default: decidePost } = await import("../functions/decide.post");
 const { default: deletePost } = await import("../functions/job/[id]/delete.post");
 const { default: retryPost } = await import("../functions/job/[id]/retry.post");
 const { default: collect } = await import("../functions/_scheduled/collect");
-const { default: accessGet } = await import("../functions/access.get");
-const { default: accessPost } = await import("../functions/access.post");
+const { default: membersGet } = await import("../functions/members.get");
+const { default: prefsGet } = await import("../functions/prefs.get");
+const { default: prefsPost } = await import("../functions/prefs.post");
 const { default: jobGet } = await import("../functions/job/[id].get");
 const { default: wordsGet } = await import("../functions/job/[id]/words.get");
 const { default: rejectionsGet } = await import("../functions/rejections.get");
@@ -29,16 +30,18 @@ class HttpError extends Error { constructor(public status: number, message: stri
 type World = {
   kv: Map<string, unknown>; files: Map<string, Buffer>; calls: any[]; logs: Array<[string, string, any]>;
   failKv?: "get" | "set" | "policySet"; failTray?: boolean;
-  /** Helix app access as Tray holds it; undefined = no trayapi authentication. */
-  appUsers?: string[];
+  /** Who holds which Helix role, as Tray's API answers; undefined = no trayapi authentication. */
+  roster?: Record<string, string[]>;
 };
 let world: World;
 
 const ADMIN = "boss-1"; // named in the project settings
+/** The Helix roles each test person holds (Access Control on the Helix project). */
+const ROLES: Record<string, string[]> = { ann: ["admin"], abe: ["approver"], amy: ["approver"], rae: ["reviewer"], fae: ["fields_editor"] };
 function ctx(user: string, input: any = {}): any {
   const w = world;
   return {
-    input, executionId: "exec-0000000001", identity: user ? { user: { id: user } } : null,
+    input, executionId: "exec-0000000001", identity: user ? { user: { id: user, name: user, roles: ROLES[user] ?? [] } } : null,
     config: { admins: ADMIN, contractsApiUrl: "https://example.test/fin", helixProjectId: "00000000-0000-4000-8000-0000000000aa", workspaceId: "ws" },
     log: { info: (m: string, d?: any) => w.logs.push(["info", m, d]), warn: (m: string, d?: any) => w.logs.push(["warn", m, d]),
       error: (m: string, d?: any) => w.logs.push(["error", m, d]), debug: () => {} },
@@ -62,11 +65,11 @@ function ctx(user: string, input: any = {}): any {
     }),
     http: {
       authed: (alias: string) => alias === "trayapi" ? (() => {
-        if (!w.appUsers) throw new Error("Unknown authentication alias trayapi");
+        if (!w.roster) throw new Error("Unknown authentication alias trayapi");
         return {
-          get: async () => ({ status: 200, body: { mode: { allWorkspaceMembers: false, allOrganizationUsers: false }, entries: w.appUsers!.map((id) => ({ user: { id, name: id } })) } }),
-          post: async (_u: string, o: any) => { w.appUsers!.push(...o.body.userIds); return { status: 200, body: {} }; },
-          delete: async (u: string) => { w.appUsers = w.appUsers!.filter((x) => !u.endsWith("/" + x)); return { status: 204 }; },
+          get: async (u: string) => u.endsWith("/role-assignments")
+            ? { status: 200, body: { assignments: Object.entries(w.roster!).flatMap(([id, roles]) => roles.map((roleId) => ({ user: { id, name: id.toUpperCase() }, roleId }))) } }
+            : { status: 200, body: { mode: { allWorkspaceMembers: true }, entries: [] } },
         };
       })() : ({ post: async (_url: string, opts: any) => {
         w.calls.push(opts.body);
@@ -102,14 +105,30 @@ function readyCase(extra: any = {}) {
 beforeEach(() => { world = { kv: new Map(), files: new Map(), calls: [], logs: [] }; });
 
 describe("who may see contracts", () => {
-  it("only the settings admins until the controls are saved; nobody signed out", async () => {
+  it("people holding a Helix role, and the settings admins; nobody without a role; nobody signed out", async () => {
     expect((await call(jobsGet, ctx("stranger"))).status).toBe(403);
     expect((await call(jobsGet, ctx(ADMIN))).status).toBe(200);
+    expect((await call(jobsGet, ctx("rae"))).status).toBe(200);
+    expect((await call(jobsGet, ctx("fae"))).status).toBe(200);
     expect((await call(jobsGet, ctx(""))).status).toBe(403);
     world.kv.set("policy", policy({}));
     expect((await call(jobsGet, ctx("stranger"))).status).toBe(403);
     expect((await call(jobsGet, ctx("rae"))).status).toBe(200);
-    expect((await call(jobsGet, ctx(ADMIN))).status).toBe(200);
+    const me = (await call(meGet, ctx("stranger"))).body;
+    expect([me.can.view, me.roles]).toEqual([false, []]);
+    expect((await call(meGet, ctx("abe"))).body).toMatchObject({ roles: ["approver"], role: "approver", can: { approve: true, delete: false, fields: false } });
+  });
+
+  it("every contract route carries the platform's role rule; /me and /health do not", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = join(__dirname, "../functions");
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f.startsWith("_") ? [] : walk(p)) : [p]; });
+    for (const f of walk(root).filter((p) => p.endsWith(".ts"))) {
+      const mod: any = await import(f);
+      const open = /\/(me|health)\.get\.ts$/.test(f);
+      expect(mod.access, f).toEqual(open ? undefined : { allowRoles: ["reviewer", "approver", "fields_editor", "admin"] });
+    }
   });
 
   it("a store that cannot be read is 'try again' (503), not a lockout or an open door", async () => {
@@ -121,7 +140,7 @@ describe("who may see contracts", () => {
   });
 
   it("a corrupted record locks everyone but the settings admins", async () => {
-    world.kv.set("policy", { version: 3, policy: { admins: [] } });
+    world.kv.set("policy", { version: 3, policy: { second_person: "maybe" } });
     expect((await call(jobsGet, ctx("ann"))).status).toBe(403);
     expect((await call(jobsGet, ctx(ADMIN))).status).toBe(200);
     const me = (await call(meGet, ctx("ann"))).body;
@@ -130,27 +149,36 @@ describe("who may see contracts", () => {
   });
 });
 
-describe("saving the admin controls", () => {
-  const body = (p: any = {}, expect_version = 0) => ({ policy: { admins: ["ann"], approvers: ["abe"], reviewers: ["rae"], second_person: true, retention_days: 0, names: { ann: "Ann" }, ...p }, expect_version, note: "first" });
+describe("saving the approval policy", () => {
+  const body = (p: any = {}, expect_version = 0) => ({ policy: { second_person: true, retention_days: 0, names: {}, ...p }, expect_version, note: "first" });
 
   it("only admins save; a version is kept with what changed", async () => {
     expect((await call(policyPost, ctx("rae", body()))).status).toBe(403);
+    expect((await call(policyPost, ctx("abe", body()))).status).toBe(403);
     const r = await call(policyPost, ctx(ADMIN, body()));
     expect(r.status).toBe(200);
     expect((world.kv.get("policy") as any).version).toBe(1);
     expect(world.files.has("policy/v1.json")).toBe(true);
-    expect((world.kv.get("policy_history") as any[])[0].changes).toContain("added Ann as admin");
+    expect((world.kv.get("policy_history") as any[])[0].changes).toContain("a second person must approve");
     const seen = (await call(policyGet, ctx("ann"))).body;
     expect(seen.history).toHaveLength(1);
     expect(seen.you.can_edit).toBe(true);
   });
 
-  it("refuses a stale page, no admin, and dropping your own admin role", async () => {
+  it("refuses a stale page and a save that changes nothing", async () => {
     await call(policyPost, ctx(ADMIN, body()));
     expect((await call(policyPost, ctx("ann", body({}, 0)))).status).toBe(409);
-    expect((await call(policyPost, ctx("ann", body({ admins: [] }, 1)))).message).toMatch(/no admin/);
-    expect((await call(policyPost, ctx("ann", body({ admins: ["abe"], approvers: [] }, 1)))).message).toMatch(/own admin role/);
+    expect((await call(policyPost, ctx("ann", body({}, 1)))).message).toMatch(/Nothing has changed/);
     expect((await call(policyPost, ctx("ann", body({ second_person: false }, 1)))).status).toBe(200);
+  });
+
+  it("a rejection reason goes only to someone holding Approver or Admin in Helix, named from Helix", async () => {
+    world.roster = { ann: ["admin"], abe: ["approver"], rae: ["reviewer"] };
+    const r = await call(policyPost, ctx("ann", body({ reject_owners: { unsigned: "abe", wrong_property: "rae", read_wrong: "ann" } })));
+    expect(r.status).toBe(200);
+    const saved = (world.kv.get("policy") as any).policy;
+    expect(saved.reject_owners).toEqual({ unsigned: "abe", read_wrong: "ann" });
+    expect(saved.names).toEqual({ abe: "ABE", ann: "ANN" });
   });
 
   it("a failed write changes nothing and says so; a failed history copy does not undo the save", async () => {
@@ -163,13 +191,22 @@ describe("saving the admin controls", () => {
     expect(world.logs.some(([lvl, m]) => lvl === "error" && /version file/.test(m))).toBe(true);
   });
 
-  it("someone not listed sees the rules and their own id, not who is listed", async () => {
-    world.kv.set("policy", policy({ names: { ann: "Ann" } }));
-    const v = (await call(policyGet, ctx("stranger"))).body;
-    expect(v.policy.admins).toEqual([]);
-    expect(v.policy.names).toEqual({});
+  it("a reviewer reads the policy and where roles are given, not its history", async () => {
+    world.kv.set("policy", policy({}));
+    const v = (await call(policyGet, ctx("rae"))).body;
     expect(v.history).toEqual([]);
-    expect(v.you.id).toBe("stranger");
+    expect(v.you).toMatchObject({ id: "rae", roles: ["reviewer"], role: "reviewer", can_edit: false });
+    expect(v.console_url).toContain("/access-control");
+    expect(v.roles_note).toMatch(/Access Control/);
+  });
+
+  it("a policy saved before roles moved to Helix still reads; its old role lists are ignored", async () => {
+    world.kv.set("policy", policy({ admins: ["rae"], approvers: [], reviewers: "*" }));
+    expect((await call(jobsGet, ctx("stranger"))).status).toBe(403);
+    expect((await call(policyPost, ctx("rae", body({}, 1)))).status).toBe(403);
+    expect((world.kv.get("policy") as any).version).toBe(1);
+    const v = (await call(policyGet, ctx("ann"))).body;
+    expect(v.policy).toEqual({ second_person: false, retention_days: 0, names: {} });
   });
 });
 
@@ -254,7 +291,7 @@ describe("the every-minute job", () => {
   });
 
   it("retention deletes nothing when the controls are broken", async () => {
-    world.kv.set("policy", { version: 2, policy: { admins: [], retention_days: 1 } });
+    world.kv.set("policy", { version: 2, policy: { second_person: "maybe", retention_days: 1 } });
     const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
     world.kv.set("jobs", ["due-0001"]);
     world.kv.set("job:due-0001", { id: "due-0001", status: "ready", parts: [], created_at: old, decided: "approved", decided_at: old });
@@ -263,22 +300,28 @@ describe("the every-minute job", () => {
   });
 });
 
-describe("who can open the app", () => {
-  it("without the trayapi authentication: not available, with a link to the console", async () => {
-    const r = (await call(accessGet, ctx(ADMIN))).body;
-    expect(r.available).toBe(false);
-    expect(r.console_url).toContain("/access-control");
-    expect((await call(accessGet, ctx("rae"))).status).toBe(403);
+describe("who holds which role", () => {
+  it("without the trayapi authentication: says so rather than failing", async () => {
+    const r = (await call(membersGet, ctx("rae"))).body;
+    expect(r.ok).toBe(false);
+    expect(r.members).toEqual([]);
   });
 
-  it("admins give and take away access, never their own", async () => {
-    world.appUsers = [ADMIN, "old"];
-    world.kv.set("policy", policy({}));
-    const r = await call(accessPost, ctx("ann", { grant: ["rae", "abe"], revoke: ["old"] }));
-    expect(r.status).toBe(200);
-    expect(r.body.users.map((u: any) => u.id).sort()).toEqual(["abe", ADMIN, "rae"]);
-    expect((await call(accessPost, ctx("ann", { grant: [], revoke: ["ann"] }))).status).toBe(400);
-    expect((await call(accessPost, ctx("abe", { grant: ["x"], revoke: [] }))).status).toBe(403);
+  it("lists everyone holding a role, with their roles, from Helix", async () => {
+    world.roster = { ann: ["admin"], abe: ["approver", "fields_editor"] };
+    const r = (await call(membersGet, ctx("rae"))).body;
+    expect(r.ok).toBe(true);
+    expect(r.members).toEqual([{ id: "ann", name: "ANN", roles: ["admin"] }, { id: "abe", name: "ABE", roles: ["approver", "fields_editor"] }]);
+    expect((await call(membersGet, ctx("stranger"))).status).toBe(403);
+  });
+});
+
+describe("a person's preferences", () => {
+  it("the tour setting is kept per person, and only known keys", async () => {
+    expect((await call(prefsGet, ctx("rae"))).body).toEqual({ ok: true, prefs: {} });
+    expect((await call(prefsPost, ctx("rae", { tour: "off" }))).body.prefs).toEqual({ tour: "off" });
+    expect((await call(prefsGet, ctx("rae"))).body.prefs).toEqual({ tour: "off" });
+    expect((await call(prefsGet, ctx("abe"))).body.prefs).toEqual({});
   });
 });
 
@@ -404,12 +447,14 @@ describe("checking a read, the fields page and the audit log", async () => {
     expect(events().some((e) => e.action === "refused" && e.by === "stranger" && e.ok === false)).toBe(true);
   });
 
-  it("fields: built-in fields keep their rules; only admins save; a field a rule needs cannot be hidden", async () => {
+  it("fields: built-in fields keep their rules; only fields editors and admins save; a field a rule needs cannot be hidden", async () => {
     const hide = await call(schemaPost, ctx("ann", { settings: { fields: { "term.expiration_date": { hidden: true } }, custom: [], sections: [] }, expect_version: 0, note: "" }));
     expect(hide.status).toBe(400);
     expect(hide.message).toMatch(/cannot be hidden/);
     expect((await call(schemaPost, ctx("rae", { settings: { fields: {}, custom: [], sections: [] }, expect_version: 0, note: "" }))).status).toBe(403);
-    const ok = await call(schemaPost, ctx("ann", { settings: {
+    expect((await call(schemaPost, ctx("abe", { settings: { fields: {}, custom: [], sections: [] }, expect_version: 0, note: "" }))).status).toBe(403);
+    expect((await call(schemaGet, ctx("fae"))).body.you.can_edit).toBe(true);
+    const ok = await call(schemaPost, ctx("fae", { settings: {
       fields: { "term.commencement_date": { label: "Start", guide: "Often in the Schedule" } },
       sections: [{ label: "Permitted use", about: "states what the premises may be used for" }],
       custom: [{ label: "Use", section: "permitted_use", type: "clause", required: false, guide: "" }],
@@ -537,7 +582,7 @@ describe("rejecting a contract", () => {
 
   it("an owner who is no longer an approver or admin is dropped when the policy is saved", async () => {
     const { normalise } = await import("../lib/policy");
-    const p = normalise({ admins: ["ann"], approvers: [], reviewers: ["rae"], second_person: false, retention_days: 0, names: {}, reject_owners: { unsigned: "rae", read_wrong: "ann" } });
+    const p = normalise({ second_person: false, retention_days: 0, names: {}, reject_owners: { unsigned: "rae", read_wrong: "ann" } }, new Set(["ann"]));
     expect(p.reject_owners).toEqual({ read_wrong: "ann" });
   });
 });

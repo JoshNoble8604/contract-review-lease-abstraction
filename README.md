@@ -71,17 +71,21 @@ and is not asked for the rest.
    abstract and the Tango CSV (one line per field, under its Tango tab and field name, with page
    and status) download from the contract.
 
-## People and permissions (Approval policy)
+## People and permissions
+
+Roles are Helix roles: an admin gives each person one on the app's **Access Control** tab in
+Helix, with no redeploy. Someone who can open the app but holds no role is refused by every route.
 
 | Role | May |
 |------|-----|
 | Reviewer | open contracts, upload, correct and save, read a file again |
-| Approver | everything a reviewer does, and approve, reject or reopen |
-| Admin | everything, delete contracts, change Approval policy |
+| Approver | everything a reviewer does, and approve, reject, reopen and resolve rejections |
+| Fields editor | change the sections and fields (Fields page) |
+| Admin | everything, delete contracts, change the Approval policy |
 
-Optionally a second person approves, decided contracts can be deleted
-after a set number of days, every save is kept with who, when and what changed, and the admins in
-`config.admins` can always repair the controls.
+On the **Approval policy** page: optionally a second person approves, decided contracts can be
+deleted after a set number of days, and each rejection reason can go to a named person. Every save
+is kept with who, when and what changed, and the admins in `config.admins` can always repair it.
 
 ## Data handling
 

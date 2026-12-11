@@ -1,9 +1,12 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { audit, refuse } from "../../../lib/events";
 import { z } from "zod";
-import { requireCan } from "../../../lib/access";
+import { APP_USERS, requireCan } from "../../../lib/access";
 import { ID_RE, jobKey, type Job } from "../../../lib/jobs";
 import { deleteJob } from "../../../lib/remove";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // Delete a contract, everywhere (lib/remove.ts). Permanent, admins only. The screen asks for a
 // second click before calling this.

@@ -1,7 +1,10 @@
 import { defineFunction } from "@trayai/helix-sdk";
 import { z } from "zod";
-import { requireCan } from "../../../../lib/access";
+import { APP_USERS, requireCan } from "../../../../lib/access";
 import { ID_RE, getFile } from "../../../../lib/jobs";
+
+/** Only people holding one of the app's Helix roles (APP_USERS in lib/access.ts). */
+export const access = APP_USERS;
 
 // One part of the contract (at most 20 pages), for the viewer, in slices of 512 KB: a part of
 // scanned pages can run past what one response may carry once base64-encoded (the platform
