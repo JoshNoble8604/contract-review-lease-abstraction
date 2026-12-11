@@ -82,8 +82,8 @@ approvers and admins. Without it the page says Helix could not be read, and role
 
 1. Give people their roles on the Helix project's **Access Control** tab: Reviewer, Approver,
    Fields editor or Admin (declared in `helix.config.ts`; a change applies on their next request).
-   Give yourself Admin too: the `admins` from step 3 can always use the app, but the platform only
-   lets in people holding a role. Then open **Approval policy**: optionally require a second
+   Give yourself Admin first: even the `admins` from step 3 are refused by the platform until they
+   hold a role. Then open **Approval policy**: optionally require a second
    person to approve, set how long decided contracts are kept, and who handles each rejection.
 2. Upload a short test document that is not a customer lease. It is read in about a minute per
    20 pages. The queue shows it as **Needs review** when done.

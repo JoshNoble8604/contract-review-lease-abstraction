@@ -1,8 +1,9 @@
 // Approval policy: the rules for approving contracts, how long decided contracts are kept, and who
 // handles each rejection reason. Who may do what is NOT here: people are given a role on this app's
 // Access Control tab in Helix (helix.config.ts `roles`), and the platform puts it on
-// ctx.identity.user.roles. Admins named in the project settings (config "admins") may always do
-// everything, so the app can never lock everyone out.
+// ctx.identity.user.roles. Admins named in the project settings (config "admins") may do everything
+// once they hold any of the app's roles (the platform lets nobody without one in), and can always
+// repair a policy that failed its check.
 //
 // The policy in force lives in KV under POLICY_KEY; every saved version is also written once to
 // policy/v<n>.json and never edited. A policy record that does not read back as valid is not used:

@@ -50,11 +50,15 @@ export default function App() {
   useEffect(() => { void getJson<Me>("/me").then(setMe).catch((e) => setMeError((e as Error).message)); }, []);
   if (meError) return <main className="no-role"><h1>Contract review</h1><p role="alert">{meError}</p></main>;
   if (!me) return <main className="no-role"><p className="muted">Loading…</p></main>;
-  if (!me.can.view) {
+  // The platform refuses every other route to someone holding no role, even an admin named in the
+  // project settings, so the roles decide whether the app opens at all.
+  if (!me.roles.length) {
     return (
       <main className="no-role">
         <h1>Contract review</h1>
         <p>{me.name ? `${me.name}, you` : "You"} don't have a role in this app yet.</p>
+        {me.settings_admin && <p>You are named as an admin in the project settings, but the platform only lets in people holding
+          one of the app's roles: give yourself <strong>Admin</strong> on the Access Control tab.</p>}
         <p>An admin gives you one on the app's <strong>Access Control</strong> tab in Helix: Reviewer, Approver, Fields editor or Admin.
           It applies as soon as they save it; then reload this page.</p>
         <p className="muted small">Your user id, if they ask for it: <code>{me.user_id || "unknown"}</code></p>

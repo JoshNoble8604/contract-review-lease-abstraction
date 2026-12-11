@@ -85,7 +85,8 @@ Helix, with no redeploy. Someone who can open the app but holds no role is refus
 
 On the **Approval policy** page: optionally a second person approves, decided contracts can be
 deleted after a set number of days, and each rejection reason can go to a named person. Every save
-is kept with who, when and what changed, and the admins in `config.admins` can always repair it.
+is kept with who, when and what changed, and the admins in `config.admins` can always repair it (they too need one of
+the roles to get into the app).
 
 ## Data handling
 
