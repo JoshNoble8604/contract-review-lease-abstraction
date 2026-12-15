@@ -56,6 +56,8 @@ export type Job = {
   schema_problem?: string;
   /** Table pages that had a saved reading when the current run started (the rest are read fresh). */
   run_saved_tables?: number[];
+  /** An approved contract's JSON is saved at abstracts/<id>.json (lib/export.ts). */
+  json_saved?: boolean;
   /** Saves recorded in decisions/<id>.json; tells a missing decisions file from a slow read. */
   saves?: number;
 };

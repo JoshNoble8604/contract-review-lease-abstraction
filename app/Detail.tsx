@@ -7,6 +7,7 @@ import { getJson, postJson } from "./api";
 import PartsDoc from "./PartsDoc";
 import type { FieldBox, Marked } from "./DocView";
 import { buildDocx, buildTangoCsv } from "./word";
+import { contractJson } from "../lib/export";
 import type { Job } from "@project/lib/jobs";
 import type { CheckSummary } from "@project/lib/checks";
 import type { Review } from "@project/lib/types";
@@ -271,6 +272,11 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
   const stateLine = decided === "approved" ? "Approved" : decided === "rejected" ? "Rejected" : `Draft: ${openSections.length + flags.length} item(s) still to check`;
   const download = async () => saveAs(await buildDocx(shown, { fileName: data?.job.file_name ?? "", docType, state: stateLine }), " - lease abstract.docx");
   const downloadTango = () => saveAs(buildTangoCsv(shown), " - Tango fields.csv");
+  const downloadJson = () => {
+    const last = [...(data?.decisions.history ?? [])].reverse().find((h) => h.action === "approve" || h.action === "reject");
+    const doc = contractJson(data!.job, shown, { state: decided ?? null, by: decided ? last?.by : undefined, at: decided ? last?.at : undefined }, docType);
+    saveAs(new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }), " - fields.json");
+  };
 
   if (error) return <main className="detail"><button className="link" onClick={onBack}>← Back to the queue</button><div className="banner error">{error}</div></main>;
   if (!data) return <main className="detail"><button className="link" onClick={onBack}>← Back to the queue</button><div className="empty">Opening the contract…</div></main>;
@@ -371,9 +377,10 @@ export default function Detail({ me: who, id, onBack, onChanged, checked = null,
             <div className="actions">
               <button className="ghost" onClick={() => void download()}>Download Word abstract</button>
               <button className="ghost" onClick={downloadTango}>Download Tango fields (CSV)</button>
+              <button className="ghost" onClick={downloadJson}>Download fields (JSON)</button>
               {!decided && toDo > 0 && <span className="muted small">Draft: {toDo} item{toDo === 1 ? "" : "s"} still to check.</span>}
             </div>
-            <p className="muted small">The Tango file has one line per field under its Tango tab and field name, with the page it was read from and how it was checked.</p>
+            <p className="muted small">The Tango file has one line per field under its Tango tab and field name, with the page it was read from and how it was checked. The JSON file holds the same fields for loading into other systems; an approved contract's JSON is also kept with it for them to fetch.</p>
           </details>
 
           <details className="group">

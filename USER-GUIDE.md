@@ -10,7 +10,7 @@ checks what it could not prove and signs it off. This guide is for the people do
 2. **Check** what the app could not prove. Open the contract from **Needs review**. Each section
    that needs you is marked, with the reason.
 3. **Approve.** When nothing is left to check, an approver presses **Approve the abstract**.
-4. **Download** the **Word abstract** or the **Tango fields** file.
+4. **Download** the **Word abstract**, the **Tango fields** file, or the **fields (JSON)** file for loading into other systems.
 
 ## How to trust what you see
 

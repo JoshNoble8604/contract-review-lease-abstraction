@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { applyDecisions, bucketOf, emptyDecisions, mergeEdit, openFlags, toCheck, whyLine, type Decisions } from "../lib/abstract";
-import { abstractBlocks, tangoRows, toCsv } from "../lib/export";
+import { abstractBlocks, contractJson, tangoRows, toCsv } from "../lib/export";
 import type { Review, Section } from "../lib/types";
 
 // An invented lease's read, as CON-P returns it, with the words the app keeps for its pages.
@@ -93,6 +93,18 @@ describe("what leaves the app", () => {
     expect(rows.find((r) => r[1] === "Lease City")).toEqual(["Address & Other Info", "Lease City", "", "Hanover", "1", "found on page", "Premises", "City", "Hanover, Maryland 21076"]);
     expect(rows.filter((r) => r[1] === "Annual Amount").map((r) => [r[2], r[3]])).toEqual([["1", "52448.00"], ["2", "54021.44"]]);
     expect(rows.find((r) => r[1] === "Effective From")?.[5]).toBe("to check");
+  });
+  it("gives downstream systems plain values by section, and each field with its page and status", () => {
+    const doc = contractJson({ id: "c1", file_name: "Lease.pdf", finished_at: "2026-12-01T00:00:00Z", schema_version: 3 },
+      applyDecisions(review, emptyDecisions()), { state: "approved", by: "abe", at: "2026-12-02T00:00:00Z" }, "Lease");
+    expect(doc.contract).toEqual({ id: "c1", file_name: "Lease.pdf", document_type: "Lease", read_at: "2026-12-01T00:00:00Z", fields_version: 3 });
+    expect(doc.decision).toEqual({ status: "approved", by: "abe", at: "2026-12-02T00:00:00Z" });
+    expect((doc.data.premises as any).city).toBe("Hanover");
+    expect((doc.data.rent as any[]).map((r) => r.annual_amount)).toEqual(["52448.00", "54021.44"]);
+    expect(doc.fields.find((x) => x.key === "city")).toMatchObject({ section: "premises", row: null, page: 1, status: "found on page",
+      tango_tab: "Address & Other Info", tango_field: "Lease City" });
+    expect(doc.fields.find((x) => x.key === "effective_from")).toMatchObject({ row: 1, status: "to check" });
+    expect(JSON.parse(JSON.stringify(doc))).toEqual(doc);
   });
   it("writes CSV a spreadsheet cannot run", () => {
     expect(toCsv([["=HYPERLINK(\"x\")", "a,b", "plain"]])).toBe("\"'=HYPERLINK(\"\"x\"\")\",\"a,b\",plain\r\n");

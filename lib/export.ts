@@ -56,3 +56,46 @@ export function toCsv(rows: string[][]): string {
   };
   return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
+
+/** The version of the JSON below; raised only when a key is renamed or removed (adding one is not a change). */
+export const CONTRACT_JSON_VERSION = 1;
+
+export type ContractJsonField = {
+  section: string; row: number | null; key: string; label: string; value: string; page: number | null;
+  status: string; quote: string; was?: string; tango_tab?: string; tango_field?: string;
+};
+
+/** The contract as a downstream system loads it: `data` holds plain values by section and field key
+ *  (a repeating section is a list, one entry per row), and `fields` the same values with where each
+ *  was read and how it was checked. Rows a person took out are left out; empty fields are "". */
+export function contractJson(job: { id: string; file_name: string; schema_version?: number; finished_at?: string | null },
+  sections: Shown[], decision: { state: "approved" | "rejected" | null; by?: string; at?: string }, docType = "") {
+  const data: Record<string, Record<string, string> | Array<Record<string, string>>> = {};
+  const fields: ContractJsonField[] = [];
+  for (const s of sections) {
+    const rows = rowsOf(s).map((r, i) => {
+      const values: Record<string, string> = {};
+      for (const f of r.fields) {
+        values[f.def.key] = f.value;
+        fields.push({ section: s.id, row: s.repeat ? i + 1 : null, key: f.def.key, label: f.def.label, value: f.value,
+          page: f.empty ? null : f.page ?? null, status: statusOf(f, s.confirmed), quote: f.def.kind === "clause" ? "" : f.quote ?? "",
+          ...(f.was !== undefined ? { was: f.was } : {}),
+          ...(f.def.tango ? { tango_tab: f.def.tango[0], tango_field: f.def.tango[1] } : {}) });
+      }
+      return values;
+    });
+    data[s.id] = s.repeat ? rows : rows[0] ?? {};
+  }
+  return {
+    format: "contract-review/contract", version: CONTRACT_JSON_VERSION,
+    contract: { id: job.id, file_name: job.file_name, document_type: docType || null, read_at: job.finished_at ?? null,
+      fields_version: job.schema_version ?? null },
+    decision: { status: decision.state ?? "not decided", by: decision.by ?? null, at: decision.at ?? null },
+    open_items: sections.filter((s) => s.open).map((s) => s.id),
+    sections: sections.map((s) => ({ id: s.id, label: s.label, repeats: s.repeat })),
+    data, fields,
+  };
+}
+
+/** Where an approved contract's JSON is kept, for downstream systems (GET /job/<id>/abstract). */
+export const contractJsonPath = (id: string) => `abstracts/${id}.json`;

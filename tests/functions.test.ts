@@ -24,6 +24,7 @@ const { default: rejectionsGet } = await import("../functions/rejections.get");
 const { default: resolvePost } = await import("../functions/rejection/resolve.post");
 const { default: draftPost } = await import("../functions/rejection/draft.post");
 const { readFile, StoreBusy } = await import("../lib/jobs");
+const { default: abstractGet } = await import("../functions/job/[id]/abstract.get");
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -237,6 +238,44 @@ describe("deciding a contract", () => {
     world.kv.set("policy", policy({}));
     readyCase({ decided: "rejected" });
     expect((await call(retryPost, ctx("rae", { id: ID }))).status).toBe(403);
+  });
+});
+
+describe("an approved contract's JSON", () => {
+  const approve = async () => {
+    await call(decidePost, ctx("rae", { id: ID, sections: {}, pages: { "2": "checked" }, decision: "save", note: "", expect: 0 }));
+    return call(decidePost, ctx("abe", { id: ID, sections: {}, pages: {}, decision: "approve", note: "", expect: 1 }));
+  };
+  it("is saved on approval with every field, fetched by anyone with a role, and taken away on reopen", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase();
+    expect((await call(abstractGet, ctx("rae", { id: ID }))).status).toBe(409);
+    expect((await approve()).status).toBe(200);
+    const r = await call(abstractGet, ctx("rae", { id: ID }));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ format: "contract-review/contract", version: 1,
+      contract: { id: ID, file_name: "Lease.pdf" }, decision: { status: "approved", by: "abe" } });
+    expect(r.body.data.parties.document_type).toBe("Amendment");
+    expect(r.body.fields.find((f: any) => f.key === "document_type")).toMatchObject({ section: "parties", row: null, value: "Amendment", page: 1 });
+    expect((await call(decidePost, ctx("abe", { id: ID, sections: {}, pages: {}, decision: "reopen", note: "", expect: 2 }))).status).toBe(200);
+    expect(world.files.has(`abstracts/${ID}.json`)).toBe(false);
+    expect((await call(abstractGet, ctx("rae", { id: ID }))).status).toBe(409);
+  });
+  it("an approval whose JSON cannot be written is not saved", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase();
+    await call(decidePost, ctx("rae", { id: ID, sections: {}, pages: { "2": "checked" }, decision: "save", note: "", expect: 0 }));
+    const put = world.files.set.bind(world.files);
+    world.files.set = ((k: string, v: Buffer) => { if (k.startsWith("abstracts/")) throw new Error("store down"); return put(k, v); }) as any;
+    const r = await call(decidePost, ctx("abe", { id: ID, sections: {}, pages: {}, decision: "approve", note: "", expect: 1 }));
+    world.files.set = put as any;
+    expect(r.status).toBe(503);
+    expect((world.kv.get(`job:${ID}`) as any).decided).toBeFalsy();
+  });
+  it("a contract approved before JSON was kept says how to make one", async () => {
+    world.kv.set("policy", policy({}));
+    readyCase({ decided: "approved" });
+    expect((await call(abstractGet, ctx("rae", { id: ID }))).message).toMatch(/Reopen and approve/);
   });
 });
 

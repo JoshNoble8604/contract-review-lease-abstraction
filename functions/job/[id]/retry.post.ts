@@ -36,7 +36,7 @@ export default defineFunction<typeof input>(async (ctx) => {
   }
   let before = structuredClone(job!);
   Object.assign(job!, { status: "processing", message: "", finished_at: null, sections: 0, held: 0, open: undefined,
-    open_sections: undefined, doc_type: undefined, open_pages: undefined, decided: null, attempt: attempt + 1, started_at: new Date().toISOString() });
+    open_sections: undefined, doc_type: undefined, open_pages: undefined, decided: null, json_saved: undefined, attempt: attempt + 1, started_at: new Date().toISOString() });
   await saveJob(kv, before, job!);
   before = structuredClone(job!);
   try {

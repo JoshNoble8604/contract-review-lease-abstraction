@@ -22,7 +22,7 @@ flowchart LR
   E -- no --> G[Needs review:<br/>a person checks it]
   G --> F
   F --> H[Approver signs off]
-  H --> I[Word abstract<br/>and Tango file]
+  H --> I[Word abstract, Tango file<br/>and JSON]
 ```
 
 ## What it abstracts
@@ -69,7 +69,9 @@ and is not asked for the rest.
    options, confirm sections, and settle each flagged page.
 4. **Approve and export.** An approver approves the abstract once nothing is open. The Word lease
    abstract and the Tango CSV (one line per field, under its Tango tab and field name, with page
-   and status) download from the contract.
+   and status) download from the contract, and so does a JSON file of every field. Approving
+   also keeps that JSON with the contract, for downstream systems to fetch from
+   `GET /job/<id>/abstract`.
 
 ## People and permissions
 

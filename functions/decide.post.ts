@@ -8,6 +8,7 @@ import { applyDecisions, emptyDecisions, openFlags, type Decisions, type Section
 import { SECTION_ID_RE } from "../lib/schema";
 import { schemaVersion } from "../lib/schemaStore";
 import { store } from "../lib/store";
+import { contractJson, contractJsonPath } from "../lib/export";
 import { edit } from "../lib/editInput";
 import { reviewStats } from "../lib/checks";
 import { MIN_NOTE, REJECT_CODES, factsFrom, ownerFor, reasonOf, type Rejection } from "../lib/rejections";
@@ -108,6 +109,17 @@ export default defineFunction<typeof input>(async (ctx) => {
   ].filter(Boolean).join(", ") || "saved";
   const reason = decision === "reject" ? reasonOf(ctx.input.reason!) : null;
   d.history.push({ action: decision, by, at, summary: reason ? `${summary} (${reason.label})` : summary, ...(note ? { note } : {}) });
+  // An approved contract's JSON, for downstream systems: written before the decision, so an
+  // approval never stands without it. Reopening takes it away until the contract is approved again.
+  if (decision === "approve") {
+    const doc = contractJson({ ...job!, id }, shown, { state: "approved", by, at }, docTypeOf(review, shown));
+    try { await files.put(contractJsonPath(id), JSON.stringify(doc, null, 2), { contentType: "application/json" }); }
+    catch (e: any) {
+      ctx.log.error("Contract JSON not written; approval not saved", { id, error: String(e?.message ?? e) });
+      ctx.error(503, "Not approved: the contract's JSON could not be saved just now. Try again in a moment.");
+    }
+  }
+  if (decision === "reopen") await files.delete(contractJsonPath(id)).catch(() => undefined);
   await files.put(`decisions/${id}.json`, JSON.stringify(d), { contentType: "application/json" });
 
   // The rejection: its own file, the log every rejection is kept in, and the job (for the queue).
@@ -132,6 +144,7 @@ export default defineFunction<typeof input>(async (ctx) => {
     decided: d.state, decided_by: d.state ? by : undefined, decided_at: d.state ? at : undefined,
     open: sectionsOpen + flagsOpen, open_sections: sectionsOpen, open_pages: flagsOpen,
     doc_type: docTypeOf(review, shown) || undefined, saves: d.history.length, stats: reviewStats(shown),
+    json_saved: d.state === "approved" ? decision === "approve" || job!.json_saved : undefined,
   });
   if (rejection) job!.rejection = { id: rejection.id, code: rejection.code, status: "open", owner: rejection.owner, owner_role: rejection.owner_role };
   else if (decision === "reopen" && job!.rejection?.status === "open") job!.rejection = { ...job!.rejection, status: "withdrawn" };

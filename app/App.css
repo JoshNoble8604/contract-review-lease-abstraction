@@ -302,8 +302,11 @@ table.lines tbody tr { cursor: pointer; }
 
 
 /* Contract review additions */
-.dropping { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--accent-soft) 80%, transparent);
-  border: 2px dashed var(--link); color: var(--ink); font-size: 22px; font-weight: 700; pointer-events: none; }
+/* Drag a PDF anywhere on the page to upload it. */
+.drop-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; pointer-events: none;
+  background: color-mix(in srgb, var(--accent-soft) 80%, transparent); }
+.drop-overlay > div { padding: 18px 28px; border: 2px dashed var(--link); border-radius: var(--control-r, 8px);
+  background: var(--panel, var(--bg)); color: var(--ink); font-weight: 600; }
 .parts { display: flex; flex-direction: column; gap: 10px; }
 .part-label { margin: 4px 2px; }
 .part-wait { height: auto; }

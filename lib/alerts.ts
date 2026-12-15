@@ -1,8 +1,8 @@
 import { stallMs, type Job } from "./jobs";
 
 // Alerts: what someone should look at without being asked. They are logged once each as errors
-// (helix logs --errors) by the scheduled collector and shown as a banner in the app (GET /alerts).
-// No outside service: a Slack or email hook can read GET /alerts later.
+// (helix logs --errors) by the scheduled collector. The app shows no banner (failed or stalled
+// contracts appear in the queue's figures); GET /alerts lists them for a Slack or email hook later.
 
 /** Merlin IDP pages the workspace may read a month (Tray's default allowance), unless set in config. */
 export const MERLIN_MONTHLY_DEFAULT = 1000;
