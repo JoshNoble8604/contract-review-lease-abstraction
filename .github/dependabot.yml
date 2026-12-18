@@ -1,0 +1,60 @@
+# Keeps the pipeline's pinned GitHub Actions current. Each update arrives as a pull
+# request (with the new commit SHA), runs the security scan, and needs a review like
+# any other change. The cooldown waits 7 days after a release before proposing it,
+# matching the 7-day minimum release age Helix applies to npm packages (.npmrc).
+#
+# npm updates use the same 7-day cooldown, except Tray's own packages, which .npmrc
+# also exempts so Helix fixes arrive immediately. Bump @trayai/helix-cli and
+# @trayai/helix-sdk together (the "helix" group keeps them in one pull request).
+#
+# package.json "overrides" lift two packages the Helix CLI's build tooling pulls in to
+# fixed versions: cross-spawn 7.1.2 (via @modelcontextprotocol/sdk) and tar 8 (via
+# nitropack > @vercel/nft > @mapbox/node-pre-gyp). Drop them once helix-cli ships those.
+#
+# Scanner versions (scripts/security/versions.env) are updated by hand;
+# security-upkeep.yml opens an issue when one is out of date. Turn on Dependabot
+# alerts and security updates for npm in Settings → Code security as well.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directories: [/]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      exclude: ['@trayai/*']
+    # Updates arrive as one pull request a week, not one each: Helix packages in their own
+    # group, everything else in "libraries".
+    groups:
+      helix:
+        patterns: ['@trayai/helix-*']
+      libraries:
+        patterns: ['*']
+        exclude-patterns: ['@trayai/helix-*']
+    # The Helix CLI pins these: it builds with vite 6 and @vitejs/plugin-react 4, and
+    # bundles drizzle-orm 0.45.3. Newer versions here would not match what Helix runs.
+    # They move when a Helix CLI release moves them.
+    ignore:
+      - dependency-name: vite
+        update-types: [version-update:semver-major]
+      - dependency-name: '@vitejs/plugin-react'
+        update-types: [version-update:semver-major]
+      - dependency-name: drizzle-orm
+      # The page viewer (app/DocView.tsx) is written against pdf.js 4; a new major changes its API
+      # (render parameters, destroy). Move it by hand, with the viewer checked on a real contract.
+      - dependency-name: pdfjs-dist
+        update-types: [version-update:semver-major]
+      # Helix's build service loads TypeScript's JavaScript API, which TypeScript 7 (a native
+      # rewrite) doesn't ship: a deploy with it fails "TypeScript not found" (seen on #39).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]

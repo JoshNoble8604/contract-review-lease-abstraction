@@ -1,0 +1,5 @@
+# Reviewed Gitleaks findings that are not secrets (fingerprint per line).
+# helix.config.ts maps each authentication alias to its credential's id. The id names a
+# credential Helix keeps; it is not the credential and grants nothing on its own.
+74be84e813494f79062ecad14b849bac1a832c51:helix.config.ts:generic-api-key:37
+7b3cfa59f38a3278c983d1a3e9df11942fff0990:helix.config.ts:generic-api-key:23

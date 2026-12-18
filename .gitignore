@@ -17,3 +17,9 @@ kit/*.debug
 *.pdf
 !tests/**/*.pdf
 __pycache__/
+
+# Secure-deploy scan (scripts/security)
+.security-tools
+security-reports/
+__pycache__/
+tray-export/

@@ -112,6 +112,7 @@ deploy. `RUNBOOK.md` covers running it day to day, alerts, and changing the pipe
 | `node tools/update-kit.mjs` | copy `tray/` scripts and prompts into `kit/contracts.tray.json`, the Tray project to import |
 | `helix dev` | the app locally |
 | `helix deploy --wait` | deploy, and wait for the rollout |
+| `scripts/security/install-tools.sh` then `scripts/security/scan.sh` | the pre-deploy security scan: secrets, dependencies, code and workflows (GitHub runs it on every pull request and before each deploy; see docs/security/ADOPTING.md) |
 
 ## Limits
 

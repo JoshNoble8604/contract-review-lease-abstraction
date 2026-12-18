@@ -1,0 +1,14 @@
+# Reviewed Tray workflow findings that should not be reported again.
+# Format: <rule> <workflow.json path> [<step>]   # why it is safe
+# Paths are the files scripts/security/prepare.mjs writes from kit/contracts.tray.json.
+#
+# These steps download a file from an address in the trigger. The rule exists because a step
+# with an authentication would send that credential wherever the caller points it. None of these
+# steps has an authentication, and each workflow has a callable trigger: only CON-P and CON-API
+# in this project can start it, never the public. The addresses are short-lived download links
+# the app and CON-P make for the contract's own files.
+tray-request-url-from-trigger tray-export/workflows/293b0305-5a98-4422-865e-22af75afd5aa--Contracts---Read-and-sort-one-part-CON-READ/workflow.json file-helpers-1   # the part's PDF, signed link from the app
+tray-request-url-from-trigger tray-export/workflows/18447d9b-5800-4e95-873f-cd4a3b0e2f13--Contracts---Fill-in-one-section-CON-EXTRACT/workflow.json http-client-1    # the section's pages, links from CON-P
+tray-request-url-from-trigger tray-export/workflows/18447d9b-5800-4e95-873f-cd4a3b0e2f13--Contracts---Fill-in-one-section-CON-EXTRACT/workflow.json http-client-2    # as above
+tray-request-url-from-trigger tray-export/workflows/18447d9b-5800-4e95-873f-cd4a3b0e2f13--Contracts---Fill-in-one-section-CON-EXTRACT/workflow.json http-client-3    # as above
+tray-request-url-from-trigger tray-export/workflows/e9663c41-833e-4238-89c0-9ea676d72510--Contracts---Read-a-PDF-s-pages-DP-READ/workflow.json http-client-1    # a saved reading, link from CON-READ
